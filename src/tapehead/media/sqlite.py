@@ -29,7 +29,6 @@ class SqliteMedium:
 
         path.parent.mkdir(parents=True, exist_ok=True)
         self.connection = connect(path)
-        self.connection.execute("PRAGMA synchronous = FULL")
         self.connection.executescript(SCHEMA)
 
     def close(self) -> None:

@@ -20,9 +20,8 @@ class MemMedium:
     async def load(self, name: str) -> tuple[bytes, list[bytes]]:
         if name not in self.tapes:
             raise TapeNotFound(name)
-        label, frames = self.tapes[name]
 
-        return label, list(frames)
+        return self.tapes[name]
 
     async def append(self, name: str, position: int, frames: Sequence[bytes]) -> None:
         stored = self.tapes[name][1]

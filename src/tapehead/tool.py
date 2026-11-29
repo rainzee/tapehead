@@ -60,7 +60,7 @@ class FunctionTool:
         parameters: type[Struct] | None = None,
     ) -> None:
         self.func = func
-        self.name = name or func.__name__  # ty: ignore[unresolved-attribute]
+        self.name = name or func.__name__  # ty: ignore[missing-attribute]
         self.description = description if description is not None else (inspect.getdoc(func) or "")
         self.spread = parameters is None
         self.parameters = derive_parameters(func, self.name) if parameters is None else parameters

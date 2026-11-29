@@ -7,7 +7,7 @@ from tapehead.tape import TapeConflict, TapeExists, TapeNotFound
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS tape_labels (name text PRIMARY KEY, label json NOT NULL);
 CREATE TABLE IF NOT EXISTS tape_frames (
-    tape text NOT NULL REFERENCES tape_labels (name),
+    tape text NOT NULL,
     position integer NOT NULL,
     frame json NOT NULL,
     PRIMARY KEY (tape, position)

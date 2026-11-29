@@ -61,7 +61,7 @@ class Head:
         if duplicated := sorted({name for name in names if names.count(name) > 1}):
             raise ValueError(f"工具重名: {', '.join(duplicated)}")
 
-        self.tools = dict(zip(names, tools, strict=True))
+        self.tools = dict(zip(names, tools))
         self.configured = Configured(message=SystemMessage(content=system_prompt), tools=definitions)
         self.max_steps = max_steps
         self.pruner = pruner

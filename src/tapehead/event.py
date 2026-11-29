@@ -50,7 +50,7 @@ class Returned(Struct, tag="returned"):
     message: ToolMessage
 
 
-type YieldReason = Literal["completed", "cancelled", "failed", "interrupted", "max_steps"]
+type YieldReason = Literal["completed", "failed", "interrupted", "max_steps"]
 
 
 class Yielded(Struct, tag="yielded"):
