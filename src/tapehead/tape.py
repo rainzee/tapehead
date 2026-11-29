@@ -29,7 +29,7 @@ class Medium(Protocol):
     """
 
     async def create(self, name: str, label: bytes) -> None:
-        """存下一盘新带的标签, 返回时已落盘, 同名的带已存在时抛出 TapeExists
+        """存下一盘新带的标签, 返回时已落带, 同名的带已存在时抛出 TapeExists
 
         参数
         - name: 磁带名
@@ -50,9 +50,9 @@ class Medium(Protocol):
         ...
 
     async def append(self, name: str, position: int, frames: Sequence[bytes]) -> None:
-        """把一批帧接在这盘带的末尾, 返回时已落盘, 这一批要么全部存下要么一帧不留
+        """把一批帧接在这盘带的末尾, 返回时已落带, 这一批要么全部落带要么一帧不留
 
-        position 上已经有帧, 说明这盘带另有写入方, 抛出 TapeConflict, 一帧也不存
+        position 上已经有帧, 说明这盘带另有写入方, 抛出 TapeConflict, 一帧不留
 
         参数
         - name: 磁带名
@@ -74,7 +74,7 @@ class Tape:
         self.frames = frames
 
     async def record(self, *events: Event) -> list[Frame]:
-        """把事实按顺序录成连续的帧, 返回时已落盘, 这一批要么全部录下要么一帧不留
+        """把事实按顺序录成连续的帧, 返回时已落带, 这一批要么全部录下要么一帧不留
 
         参数
         - events: 还没落带的事实, 录入时间由磁带填写
@@ -102,12 +102,12 @@ class Tape:
 
 
 class Silo:
-    """磁带库, 负责磁带在一种介质上的出入库"""
+    """带库, 负责磁带在一种介质上的出入库"""
 
     def __init__(self, medium: Medium) -> None:
         """
         参数
-        - medium: 存放磁带的介质
+        - medium: 带库建在其上的介质
         """
 
         self.medium = medium

@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS frames (
 class SqliteMedium:
     """SQLite 介质, 所有磁带在同一个数据库文件里, 每帧一行, 主键是磁带名和位置
 
-    一批帧是一个事务, 提交即落盘, 位置已被占用时主键冲突, 整个事务回滚
+    一批帧是一个事务, 提交即落带, 位置已被占用时主键冲突, 整个事务回滚
     """
 
     def __init__(self, path: Path) -> None:
