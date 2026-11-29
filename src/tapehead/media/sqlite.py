@@ -1,13 +1,8 @@
-import time
-from contextlib import closing
+from collections.abc import Sequence
 from pathlib import Path
-from sqlite3 import Connection, IntegrityError, connect
+from sqlite3 import IntegrityError, connect
 
-from msgspec.json import Decoder, decode, encode
-
-from tapehead.event import Event
-from tapehead.media.mem import MemTape
-from tapehead.tape import Frame, Label
+from tapehead.tape import TapeConflict, TapeExists, TapeNotFound
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS labels (name TEXT PRIMARY KEY, label TEXT NOT NULL);
@@ -20,75 +15,51 @@ CREATE TABLE IF NOT EXISTS frames (
 """
 
 
-def open_database(path: Path) -> Connection:
-    """连接数据库文件, 提交即落盘
+class SqliteMedium:
+    """SQLite 介质, 所有磁带在同一个数据库文件里, 每帧一行, 主键是磁带名和位置
 
-    参数
-    - path: 数据库文件
+    一批帧是一个事务, 提交即落盘, 位置已被占用时主键冲突, 整个事务回滚
     """
-
-    connection = connect(path)
-    connection.execute("PRAGMA synchronous = FULL")
-
-    return connection
-
-
-class SqliteTape(MemTape):
-    """SQLite 磁带, 每帧一行, 主键是磁带名和位置
-
-    一次 record 是一个事务, 提交即落盘, 这一批帧要么全部录下要么一帧不留, 所以 flush 无事可做,
-    位置已被占用说明这盘带另有写入方, 这次录入整体失败
-    """
-
-    def __init__(self, label: Label, path: Path) -> None:
-        super().__init__(label)
-        self.connection = open_database(path)
-        rows = self.connection.execute("SELECT frame FROM frames WHERE tape = ? ORDER BY position", (label.name,))
-        decoder = Decoder(Frame)
-        self.frames = [decoder.decode(frame) for (frame,) in rows]
-
-    async def record(self, *events: Event) -> list[Frame]:
-        now = time.time()
-        recorded = [Frame(recorded_at=now, event=event) for event in events]
-        rows = [(self.label.name, len(self.frames) + i, encode(frame).decode()) for i, frame in enumerate(recorded)]
-        with self.connection:
-            self.connection.executemany("INSERT INTO frames VALUES (?, ?, ?)", rows)
-        self.frames.extend(recorded)
-
-        return recorded
-
-    async def close(self) -> None:
-        self.connection.close()
-
-
-class SqliteSilo:
-    """SQLite 介质磁带库, 所有磁带在同一个数据库文件里"""
 
     def __init__(self, path: Path) -> None:
-        self.path = path
+        """
+        参数
+        - path: 数据库文件, 不存在时创建
+        """
+
         path.parent.mkdir(parents=True, exist_ok=True)
-        with closing(open_database(path)) as connection:
-            connection.executescript(SCHEMA)
+        self.connection = connect(path)
+        self.connection.executescript(SCHEMA)
 
-    async def create(self, label: Label) -> SqliteTape:
-        with closing(open_database(self.path)) as connection, connection:
-            try:
-                connection.execute("INSERT INTO labels VALUES (?, ?)", (label.name, encode(label).decode()))
-            except IntegrityError:
-                raise FileExistsError(label.name) from None
+    def close(self) -> None:
+        """关闭数据库连接, 由创建这个介质的宿主调用"""
 
-        return SqliteTape(label, self.path)
+        self.connection.close()
 
-    async def open(self, name: str) -> SqliteTape:
-        with closing(open_database(self.path)) as connection:
-            row = connection.execute("SELECT label FROM labels WHERE name = ?", (name,)).fetchone()
+    async def create(self, name: str, label: bytes) -> None:
+        try:
+            with self.connection:
+                self.connection.execute("INSERT INTO labels VALUES (?, ?)", (name, label.decode()))
+        except IntegrityError:
+            raise TapeExists(name) from None
+
+    async def labels(self) -> list[bytes]:
+        rows = self.connection.execute("SELECT label FROM labels").fetchall()
+
+        return [label.encode() for (label,) in rows]
+
+    async def load(self, name: str) -> tuple[bytes, list[bytes]]:
+        row = self.connection.execute("SELECT label FROM labels WHERE name = ?", (name,)).fetchone()
         if row is None:
-            raise FileNotFoundError(name)
+            raise TapeNotFound(name)
+        rows = self.connection.execute("SELECT frame FROM frames WHERE tape = ? ORDER BY position", (name,)).fetchall()
 
-        return SqliteTape(decode(row[0], type=Label), self.path)
+        return row[0].encode(), [frame.encode() for (frame,) in rows]
 
-    async def list(self) -> list[Label]:
-        with closing(open_database(self.path)) as connection:
-            rows = connection.execute("SELECT label FROM labels ORDER BY name").fetchall()
-
-        return [decode(label, type=Label) for (label,) in rows]
+    async def append(self, name: str, position: int, frames: Sequence[bytes]) -> None:
+        rows = [(name, position + i, frame.decode()) for i, frame in enumerate(frames)]
+        try:
+            with self.connection:
+                self.connection.executemany("INSERT INTO frames VALUES (?, ?, ?)", rows)
+        except IntegrityError:
+            raise TapeConflict(name) from None

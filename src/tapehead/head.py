@@ -29,9 +29,9 @@ class Head:
     """磁头, 回放磁带得出上下文, 驱动模型并把结果录回磁带
 
     模型的输入只经由 play 从磁带得出, 不在 play 之外加工
-    执行工具前后和一轮结束时 flush, 工具的副作用发生时 Dispatched 必已落盘, 它的结果录下即落盘
+    录入返回即落盘, 所以工具的副作用发生时 Dispatched 必已落盘
     从读取前缀发起一次模型调用, 到它的 Generated 或 Aborted 落带, 之间不提交改变上下文的事件,
-    所以同一盘带同一时刻只能有一个 run 或 edit 在进行, 这由宿主保证
+    所以同一盘带同一时刻只能有一个 run 或 edit 在进行, 另一个写入方录入之后, 这里的录入会抛出 TapeConflict
     """
 
     def __init__(
@@ -61,7 +61,7 @@ class Head:
         if duplicated := sorted({name for name in names if names.count(name) > 1}):
             raise ValueError(f"工具重名: {', '.join(duplicated)}")
 
-        self.tools = dict(zip(names, tools, strict=True))
+        self.tools = dict(zip(names, tools))
         self.configured = Configured(message=SystemMessage(content=system_prompt), tools=definitions)
         self.max_steps = max_steps
         self.pruner = pruner
@@ -108,7 +108,6 @@ class Head:
                     except Exception:
                         for frame in await tape.record(Yielded(reason="failed")):
                             yield frame
-                        await tape.flush()
                         raise
                     for frame in await tape.record(*edits):
                         yield frame
@@ -122,7 +121,6 @@ class Head:
             for call in calls:
                 for frame in await tape.record(Dispatched(call_id=call.id)):
                     yield frame
-                await tape.flush()
                 returned = await self.execute(call)
                 results: list[Event] = [returned]
                 if self.pruner is not None and (content := await self.pruner(returned.message)) is not None:
@@ -130,7 +128,6 @@ class Head:
                     results.append(Pruned(target=len(await tape.read()), message=replacement))
                 for frame in await tape.record(*results):
                     yield frame
-                await tape.flush()
 
             if not calls:
                 reason = "completed"
@@ -138,7 +135,6 @@ class Head:
 
         for frame in await tape.record(Yielded(reason=reason)):
             yield frame
-        await tape.flush()
 
     async def edit(self, tape: Tape, *edits: Edit) -> list[Frame]:
         """在两轮之间提交视图编辑, 按顺序全部校验通过后一起落带, 宿主在这盘带上没有 run 进行时调用
@@ -149,10 +145,8 @@ class Head:
         """
 
         admit(await tape.read(), *edits)
-        recorded = await tape.record(*edits)
-        await tape.flush()
 
-        return recorded
+        return await tape.record(*edits)
 
     async def execute(self, call: ToolCall) -> Returned:
         """执行一次工具调用, 工具不存在, 参数不合法, 执行失败都作为出错的结果交还给模型

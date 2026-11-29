@@ -80,7 +80,7 @@ main { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 #timeline .cell.issue-warn::after { background: var(--warn); }
 #timeline .bar { height: 14px; font-size: 10px; line-height: 14px; padding: 0 4px; border-radius: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; color: var(--muted); border: 1px solid var(--border2); background: var(--panel2); }
 #timeline .bar.reason-failed, #timeline .bar.reason-interrupted { border-color: var(--err); color: var(--err); }
-#timeline .bar.reason-max_steps, #timeline .bar.reason-cancelled { border-color: var(--warn); color: var(--warn); }
+#timeline .bar.reason-max_steps { border-color: var(--warn); color: var(--warn); }
 #timeline .bar.open { border-style: dashed; border-color: var(--warn); }
 #timeline .bar.compact { border-color: var(--c-compacted); color: var(--c-compacted); background: transparent; }
 #chart { position: relative; margin-top: 6px; }

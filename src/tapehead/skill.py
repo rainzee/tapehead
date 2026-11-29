@@ -2,7 +2,7 @@ import re
 from collections.abc import Sequence
 from pathlib import Path
 
-from msgspec import DecodeError, Struct, ValidationError
+from msgspec import DecodeError, Struct
 from msgspec.yaml import decode
 
 from tapehead.tool import FunctionTool, tool
@@ -39,7 +39,7 @@ def parse_skill(file: Path) -> Skill:
 
     try:
         meta = decode(parts[1], type=Frontmatter)
-    except (DecodeError, ValidationError) as error:
+    except DecodeError as error:
         raise ValueError(f"{file}: {error}") from error
 
     if not NAME_PATTERN.fullmatch(meta.name):
