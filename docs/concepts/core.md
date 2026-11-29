@@ -42,15 +42,11 @@ Core 不提供在运行中途介入的钩子。需要宿主决定的地方，宿
 
 ## 分层
 
-    宿主      组装 agent 的地方
+    宿主        业务 harness，组装 agent 的地方
       ↓
-    kit       常用的积木：函数工具、技能、读文件
-    media     Tape 与 Silo 的实现：内存、文件
-    testing   证明实现合格：脚本化的模型，介质一致性检查
-      ↓
-    core      Tape 的规则与读写它的循环
+    TapeHead    Tape 的规则，读写它的循环，宿主要填的形状
 
-依赖只朝 Core 一个方向。Core 只依赖标准库、msgspec 和它自身，这条边界由测试守住。kit 不是 agent，它只提供积木，agent 在宿主手里组装成形。
+TapeHead 本身就是 Core，内部不再分层。业务 harness 在它之上搭建，依赖只朝这一个方向。
 
 ## 什么可以进入 Core
 

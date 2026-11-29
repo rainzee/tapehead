@@ -1,3 +1,2 @@
-- `src/tapehead/core/` 是内核, 定位和边界见 [docs/concepts/core.md](docs/concepts/core.md)
-- 新东西能否进入 core, 按 core.md 末尾的两个问题判断, 拿不准时留在 core 之外
-- 改动 core 的提交用 `core` 作为 scope, 其余部分还没有形成真正的分层, 暂不写 scope
+- `tapehead` 整体就是 core, 内部不分层, 定位和边界见 [docs/concepts/core.md](docs/concepts/core.md)
+- 新东西能否进入 tapehead, 按 core.md 末尾的两个问题判断, 拿不准时留给业务 harness
