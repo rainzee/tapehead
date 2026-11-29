@@ -8,18 +8,6 @@ from msgspec.json import Decoder, decode, encode
 from tapehead.event import Event
 
 
-class TapeExists(Exception):
-    """同名的磁带已经存在"""
-
-
-class TapeNotFound(Exception):
-    """没有这个名字的磁带"""
-
-
-class TapeConflict(Exception):
-    """要录入的位置上已经有帧, 这盘带另有写入方, 手里的磁带已经过期, 重新打开后再录"""
-
-
 class Label(Struct):
     """磁带标签, 创建时写定, 此后不变, 不读帧即可得到"""
 
@@ -153,3 +141,15 @@ class Silo:
         labels = [decode(label, type=Label) for label in await self.medium.labels()]
 
         return sorted(labels, key=lambda label: label.name)
+
+
+class TapeExists(Exception):
+    """同名的磁带已经存在"""
+
+
+class TapeNotFound(Exception):
+    """没有这个名字的磁带"""
+
+
+class TapeConflict(Exception):
+    """要录入的位置上已经有帧, 这盘带另有写入方, 手里的磁带已经过期, 重新打开后再录"""
