@@ -1,9 +1,9 @@
 from collections.abc import AsyncIterator
 from typing import Protocol
 
-from tapehead.core.delta import Delta
-from tapehead.core.message import Message
-from tapehead.core.tool import ToolDefinition
+from tapehead.delta import Delta
+from tapehead.message import Message
+from tapehead.tool import ToolDefinition
 
 
 class ContextOverflow(Exception):

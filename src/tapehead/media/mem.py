@@ -1,7 +1,7 @@
 import time
 
-from tapehead.core.event import Event
-from tapehead.core.tape import Frame, Label
+from tapehead.event import Event
+from tapehead.tape import Frame, Label
 
 
 class MemTape:

@@ -1,7 +1,7 @@
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 
-from tapehead.core.delta import Delta, settle
-from tapehead.core.event import (
+from tapehead.delta import Delta, settle
+from tapehead.event import (
     Aborted,
     Configured,
     Dispatched,
@@ -14,11 +14,11 @@ from tapehead.core.event import (
     Yielded,
     YieldReason,
 )
-from tapehead.core.message import SystemMessage, ToolCall, ToolMessage, UserMessage
-from tapehead.core.play import admit, configuration, mend, play
-from tapehead.core.provider import ContextOverflow, Provider
-from tapehead.core.tape import Frame, Tape
-from tapehead.core.tool import Tool
+from tapehead.message import SystemMessage, ToolCall, ToolMessage, UserMessage
+from tapehead.play import admit, configuration, mend, play
+from tapehead.provider import ContextOverflow, Provider
+from tapehead.tape import Frame, Tape
+from tapehead.tool import Tool
 
 type StreamItem = Frame | Delta
 type Compactor = Callable[[list[Frame]], Awaitable[list[Edit]]]
