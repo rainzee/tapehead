@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 from msgspec import to_builtins
+from scripted import ScriptedProvider
 
 from tapehead.core.delta import TextDelta, ToolCallDelta, UsageDelta, settle
 from tapehead.core.event import Aborted, Dispatched, Generated, Prompted, Returned, Yielded
@@ -15,7 +16,6 @@ from tapehead.core.tape import Label
 from tapehead.kit.tool import tool
 from tapehead.media.fs import FsSilo
 from tapehead.media.mem import MemTape
-from tapehead.testing import ScriptedProvider
 
 
 @tool

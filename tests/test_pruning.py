@@ -2,6 +2,7 @@ import time
 from collections.abc import AsyncIterator
 
 import pytest
+from scripted import ScriptedProvider
 
 from tapehead.core.delta import Delta, TextDelta, ToolCallDelta
 from tapehead.core.event import Aborted, Compacted, Edit, Generated, Pruned, Returned, Yielded
@@ -13,7 +14,6 @@ from tapehead.core.tape import Frame, Label
 from tapehead.core.tool import ToolDefinition
 from tapehead.kit.tool import tool
 from tapehead.media.mem import MemTape
-from tapehead.testing import ScriptedProvider
 
 LOG = "timeout path=/api/orders\n" * 200
 

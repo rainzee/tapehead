@@ -2,6 +2,7 @@ import time
 from pathlib import Path
 
 import pytest
+from scripted import ScriptedProvider
 
 from tapehead.core.delta import TextDelta, ToolCallDelta
 from tapehead.core.head import Head
@@ -10,7 +11,6 @@ from tapehead.core.play import play
 from tapehead.core.tape import Label
 from tapehead.kit.skill import load_skills, render_skills, skill_tool
 from tapehead.media.mem import MemTape
-from tapehead.testing import ScriptedProvider
 
 DEPLOY_SKILL = """\
 ---

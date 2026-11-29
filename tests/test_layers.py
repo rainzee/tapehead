@@ -1,5 +1,4 @@
 import ast
-import subprocess
 import sys
 from pathlib import Path
 
@@ -34,10 +33,3 @@ def test_the_core_depends_on_nothing_but_itself_and_msgspec() -> None:
     ]
 
     assert offenders == []
-
-
-def test_testing_never_pulls_in_pytest() -> None:
-    """宿主运行时导入 tapehead.testing 不会被迫装上 pytest"""
-
-    code = "import sys, tapehead.testing; assert 'pytest' not in sys.modules, 'tapehead.testing 引入了 pytest'"
-    subprocess.run([sys.executable, "-c", code], check=True)

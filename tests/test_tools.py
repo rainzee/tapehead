@@ -6,6 +6,7 @@ from typing import Annotated
 
 import pytest
 from msgspec import Meta
+from scripted import ScriptedProvider
 
 from tapehead.core.delta import ReasoningDelta, TextDelta, ToolCallDelta
 from tapehead.core.event import Generated, Returned, Yielded
@@ -15,7 +16,6 @@ from tapehead.core.play import play
 from tapehead.core.tape import Label
 from tapehead.kit.tool import tool
 from tapehead.media.mem import MemTape
-from tapehead.testing import ScriptedProvider
 
 
 @tool

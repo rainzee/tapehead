@@ -3,6 +3,7 @@ from collections.abc import AsyncIterator, Sequence
 from pathlib import Path
 
 import pytest
+from scripted import ScriptedProvider
 
 from tapehead.core.delta import Delta, TextDelta, ToolCallDelta
 from tapehead.core.event import Dispatched, Returned
@@ -13,7 +14,6 @@ from tapehead.core.tool import ToolDefinition
 from tapehead.kit.tool import tool
 from tapehead.media.fs import FsSilo
 from tapehead.media.mem import MemTape
-from tapehead.testing import ScriptedProvider
 
 
 class Killed(BaseException):
