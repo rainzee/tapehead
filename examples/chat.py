@@ -38,7 +38,7 @@ from tapehead.core.message import AssistantMessage, Message, SystemMessage, Tool
 from tapehead.core.provider import ContextOverflow
 from tapehead.core.tape import Frame, Label
 from tapehead.core.tool import ToolDefinition
-from tapehead.kit.read import read_tool
+from tapehead.kit.tool import tool
 from tapehead.media.fs import FsSilo, FsTape
 
 DIM, RESET = "\033[2m", "\033[0m"
@@ -144,6 +144,13 @@ def render(item: Frame | Delta) -> None:
             print(f"{DIM}\n[tokens 输入 {input_tokens} 缓存 {cached} 输出 {output_tokens}]{RESET}", end="")
 
 
+@tool
+def read(path: str) -> str:
+    """读取工作目录下的一个 UTF-8 文本文件, path 是相对工作目录的路径"""
+
+    return (Path.cwd() / path).read_text(encoding="utf-8")
+
+
 async def open_tape(silo: FsSilo, name: str) -> FsTape:
     """打开磁带, 不存在时新建"""
 
@@ -166,7 +173,7 @@ async def main() -> None:
     model = os.environ.get("TAPEHEAD_MODEL") or (await client.models.list()).data[0].id
     head = Head(
         OpenAIProvider(client, model),
-        [read_tool(Path.cwd())],
+        [read],
         system_prompt=f"你是一个在 {Path.cwd()} 下工作的助手, 需要了解文件内容时用 read 工具读取",
     )
     tape = await open_tape(FsSilo(Path(".tapes")), args.tape)
