@@ -1,4 +1,4 @@
-import subprocess
+import asyncio
 import sys
 from pathlib import Path
 from sqlite3 import IntegrityError
@@ -31,7 +31,8 @@ async def test_a_tape_survives_a_crash_and_refuses_a_second_writer(tmp_path: Pat
     """进程录下一帧后没有 flush 也没有关带就崩溃, 重开时这一帧还在, 接着录位置连续, 另一个写入方占用同一位置时整批被拒绝"""
 
     database = tmp_path / "tapes.db"
-    subprocess.run([sys.executable, "-c", CRASH, str(database)], check=False)
+    crashed = await asyncio.create_subprocess_exec(sys.executable, "-c", CRASH, str(database))
+    assert await crashed.wait() == 1
 
     silo = SqliteSilo(database)
     tape, other = await silo.open("chat"), await silo.open("chat")
