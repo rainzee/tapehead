@@ -13,6 +13,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "asyncpg>=0.30",
     "pytest>=9.1.1",
     "pytest-asyncio>=1.4.0",
     "pyyaml>=6.0.3",
@@ -24,6 +25,9 @@ Repository = "https://github.com/rainzee/tapehead"
 [project.optional-dependencies]
 skills = [
     "pyyaml>=6.0.3",
+]
+pg = [
+    "asyncpg>=0.30",
 ]
 
 [build-system]
