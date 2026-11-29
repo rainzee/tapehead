@@ -1,76 +1,69 @@
 import os
+from collections.abc import Sequence
 from pathlib import Path
 
-from msgspec.json import Decoder, decode, encode
-
-from tapehead.event import Event
-from tapehead.media.mem import MemTape
-from tapehead.tape import Frame, Label
+from tapehead.tape import TapeConflict, TapeExists, TapeNotFound
 
 
-def read_label(path: Path) -> Label:
-    """读取磁带标签
+class FsMedium:
+    """文件系统介质, 一盘带是目录下的一个标签文件和一个 JSONL 帧文件, 每帧一行
 
-    参数
-    - path: 标签文件
+    一批帧一次写入并 fsync, 进程崩溃不会留下半批, 断电时可能只留下这一批靠前的几帧,
+    最后一行没有换行说明这一帧没有写完, 读带时截掉
+
+    另有写入方是靠帧数和文件长度对不上发现的, 同一进程内是准确的, 不同进程之间检查和写入不是原子的,
+    两个进程恰好同时录入时发现不了, 需要多个进程写同一批带时换用数据库介质
     """
-
-    return decode(path.read_bytes(), type=Label)
-
-
-class FsTape(MemTape):
-    """文件磁带 JSONL, 每帧一行, 以换行结尾
-
-    最后一行没有换行, 说明写到一半时进程崩溃, 这一帧从未落带, 打开时截掉,
-    帧文件不存在视为空带
-    """
-
-    def __init__(self, label: Label, frames_path: Path) -> None:
-        super().__init__(label)
-        data = frames_path.read_bytes() if frames_path.exists() else b""
-        complete = data[: data.rfind(b"\n") + 1]
-        if len(complete) < len(data):
-            with frames_path.open("r+b") as file:
-                file.truncate(len(complete))
-        decoder = Decoder(Frame)
-        self.frames = [decoder.decode(line) for line in complete.splitlines()]
-        self.file = frames_path.open("ab")
-
-    async def record(self, *events: Event) -> list[Frame]:
-        recorded = await super().record(*events)
-        for frame in recorded:
-            self.file.write(encode(frame) + b"\n")
-
-        return recorded
-
-    async def flush(self) -> None:
-        self.file.flush()
-        os.fsync(self.file.fileno())
-
-    async def close(self) -> None:
-        await self.flush()
-        self.file.close()
-
-
-class FsSilo:
-    """文件系统介质磁带库"""
 
     def __init__(self, directory: Path) -> None:
+        """
+        参数
+        - directory: 存放磁带的目录, 不存在时创建
+        """
+
         self.directory = directory
+        self.tails: dict[str, tuple[int, int]] = {}
         directory.mkdir(parents=True, exist_ok=True)
 
-    async def create(self, label: Label) -> FsTape:
-        with (self.directory / f"{label.name}.label.json").open("xb") as file:
-            file.write(encode(label))
+    async def create(self, name: str, label: bytes) -> None:
+        try:
+            with (self.directory / f"{name}.label.json").open("xb") as file:
+                file.write(label)
+                file.flush()
+                os.fsync(file.fileno())
+        except FileExistsError:
+            raise TapeExists(name) from None
+        self.tails[name] = (0, 0)
 
-        return FsTape(label, self.directory / f"{label.name}.jsonl")
+    async def labels(self) -> list[bytes]:
+        return [path.read_bytes() for path in self.directory.glob("*.label.json")]
 
-    async def open(self, name: str) -> FsTape:
-        label = read_label(self.directory / f"{name}.label.json")
+    async def load(self, name: str) -> tuple[bytes, list[bytes]]:
+        try:
+            label = (self.directory / f"{name}.label.json").read_bytes()
+        except FileNotFoundError:
+            raise TapeNotFound(name) from None
 
-        return FsTape(label, self.directory / f"{name}.jsonl")
+        path = self.directory / f"{name}.jsonl"
+        data = path.read_bytes() if path.exists() else b""
+        complete = data[: data.rfind(b"\n") + 1]
+        if len(complete) < len(data):
+            with path.open("r+b") as file:
+                file.truncate(len(complete))
+        frames = complete.splitlines()
+        self.tails[name] = (len(frames), len(complete))
 
-    async def list(self) -> list[Label]:
-        paths = sorted(self.directory.glob("*.label.json"))
+        return label, frames
 
-        return [read_label(path) for path in paths]
+    async def append(self, name: str, position: int, frames: Sequence[bytes]) -> None:
+        path = self.directory / f"{name}.jsonl"
+        count, size = self.tails[name]
+        if position != count or (path.stat().st_size if path.exists() else 0) != size:
+            raise TapeConflict(name)
+
+        data = b"".join(frame + b"\n" for frame in frames)
+        with path.open("ab") as file:
+            file.write(data)
+            file.flush()
+            os.fsync(file.fileno())
+        self.tails[name] = (count + len(frames), size + len(data))

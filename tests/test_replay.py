@@ -5,8 +5,9 @@ from pathlib import Path
 import pytest
 from msgspec import to_builtins
 
-from tapehead.media.fs import FsSilo
+from tapehead.media.fs import FsMedium
 from tapehead.play import play
+from tapehead.tape import Silo
 
 GOLDEN = Path(__file__).parent / "tapes"
 
@@ -21,7 +22,6 @@ async def test_a_recorded_tape_still_plays_the_same(tmp_path: Path, name: str) -
 
     for file in GOLDEN.glob(f"{name}.*"):
         shutil.copy(file, tmp_path)
-    tape = await FsSilo(tmp_path).open(name)
+    tape = await Silo(FsMedium(tmp_path)).open(name)
 
     assert to_builtins(play(await tape.read())) == json.loads((tmp_path / f"{name}.expected.json").read_text(encoding="utf-8"))
-    await tape.close()

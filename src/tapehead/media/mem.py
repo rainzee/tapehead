@@ -1,47 +1,31 @@
-import time
+from collections.abc import Sequence
 
-from tapehead.event import Event
-from tapehead.tape import Frame, Label
-
-
-class MemTape:
-    """内存磁带"""
-
-    def __init__(self, label: Label) -> None:
-        self.label = label
-        self.frames: list[Frame] = []
-
-    async def record(self, *events: Event) -> list[Frame]:
-        now = time.time()
-        recorded = [Frame(recorded_at=now, event=event) for event in events]
-        self.frames.extend(recorded)
-        return recorded
-
-    async def read(self, start: int = 0, stop: int | None = None) -> list[Frame]:
-        return self.frames[start:stop]
-
-    async def flush(self) -> None:
-        pass
-
-    async def close(self) -> None:
-        pass
+from tapehead.tape import TapeConflict, TapeExists, TapeNotFound
 
 
-class MemSilo:
-    """内存介质磁带库"""
+class MemMedium:
+    """内存介质, 随进程消失"""
 
     def __init__(self) -> None:
-        self.tapes: dict[str, MemTape] = {}
+        self.tapes: dict[str, tuple[bytes, list[bytes]]] = {}
 
-    async def create(self, label: Label) -> MemTape:
-        if label.name in self.tapes:
-            raise FileExistsError(label.name)
-        self.tapes[label.name] = MemTape(label)
+    async def create(self, name: str, label: bytes) -> None:
+        if name in self.tapes:
+            raise TapeExists(name)
+        self.tapes[name] = (label, [])
 
-        return self.tapes[label.name]
+    async def labels(self) -> list[bytes]:
+        return [label for label, _ in self.tapes.values()]
 
-    async def open(self, name: str) -> MemTape:
-        return self.tapes[name]
+    async def load(self, name: str) -> tuple[bytes, list[bytes]]:
+        if name not in self.tapes:
+            raise TapeNotFound(name)
+        label, frames = self.tapes[name]
 
-    async def list(self) -> list[Label]:
-        return [tape.label for tape in self.tapes.values()]
+        return label, list(frames)
+
+    async def append(self, name: str, position: int, frames: Sequence[bytes]) -> None:
+        stored = self.tapes[name][1]
+        if position != len(stored):
+            raise TapeConflict(name)
+        stored.extend(frames)

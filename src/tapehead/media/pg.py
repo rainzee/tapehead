@@ -1,12 +1,8 @@
-import time
 from collections.abc import Sequence
 
 from asyncpg import Pool, UniqueViolationError
-from msgspec.json import Decoder, decode, encode
 
-from tapehead.event import Event
-from tapehead.media.mem import MemTape
-from tapehead.tape import Frame, Label
+from tapehead.tape import TapeConflict, TapeExists, TapeNotFound
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS tape_labels (name text PRIMARY KEY, label json NOT NULL);
@@ -19,36 +15,17 @@ CREATE TABLE IF NOT EXISTS tape_frames (
 """
 
 
-class PgTape(MemTape):
-    """PostgreSQL 磁带, 每帧一行, 主键是磁带名和位置
+class PgMedium:
+    """PostgreSQL 介质, 每帧一行, 主键是磁带名和位置
 
-    一次 record 是一个事务, 提交即落带, 这一批帧要么全部录下要么一帧不留, 所以 flush 无事可做,
-    位置已被占用说明这盘带另有写入方, 这次录入整体失败,
-    连接只在录入时从池里借用, 所以 close 也无事可做
+    一批帧是一个事务, 提交即落带, 位置已被占用时主键冲突, 整个事务回滚,
+    连接只在存取时从池里借用, 打开着的磁带不占连接
     """
-
-    def __init__(self, label: Label, pool: Pool, frames: Sequence[Frame] = ()) -> None:
-        super().__init__(label)
-        self.pool = pool
-        self.frames = list(frames)
-
-    async def record(self, *events: Event) -> list[Frame]:
-        now = time.time()
-        recorded = [Frame(recorded_at=now, event=event) for event in events]
-        rows = [(self.label.name, len(self.frames) + i, encode(frame).decode()) for i, frame in enumerate(recorded)]
-        await self.pool.executemany("INSERT INTO tape_frames VALUES ($1, $2, $3)", rows)
-        self.frames.extend(recorded)
-
-        return recorded
-
-
-class PgSilo:
-    """PostgreSQL 介质磁带库, 连接池由宿主提供和关闭"""
 
     def __init__(self, pool: Pool) -> None:
         """
         参数
-        - pool: asyncpg 连接池, 库里要先有 SCHEMA 定义的两张表, 可以调用 prepare 建出来
+        - pool: asyncpg 连接池, 由宿主提供和关闭, 库里要先有 SCHEMA 定义的两张表, 可以调用 prepare 建出来
         """
 
         self.pool = pool
@@ -58,25 +35,28 @@ class PgSilo:
 
         await self.pool.execute(SCHEMA)
 
-    async def create(self, label: Label) -> PgTape:
+    async def create(self, name: str, label: bytes) -> None:
         try:
-            await self.pool.execute("INSERT INTO tape_labels VALUES ($1, $2)", label.name, encode(label).decode())
+            await self.pool.execute("INSERT INTO tape_labels VALUES ($1, $2)", name, label.decode())
         except UniqueViolationError:
-            raise FileExistsError(label.name) from None
+            raise TapeExists(name) from None
 
-        return PgTape(label, self.pool)
+    async def labels(self) -> list[bytes]:
+        rows = await self.pool.fetch("SELECT label FROM tape_labels")
 
-    async def open(self, name: str) -> PgTape:
+        return [row["label"].encode() for row in rows]
+
+    async def load(self, name: str) -> tuple[bytes, list[bytes]]:
         label = await self.pool.fetchval("SELECT label FROM tape_labels WHERE name = $1", name)
         if label is None:
-            raise FileNotFoundError(name)
-
+            raise TapeNotFound(name)
         rows = await self.pool.fetch("SELECT frame FROM tape_frames WHERE tape = $1 ORDER BY position", name)
-        decoder = Decoder(Frame)
 
-        return PgTape(decode(label, type=Label), self.pool, [decoder.decode(row["frame"]) for row in rows])
+        return label.encode(), [row["frame"].encode() for row in rows]
 
-    async def list(self) -> list[Label]:
-        rows = await self.pool.fetch("SELECT label FROM tape_labels ORDER BY name")
-
-        return [decode(row["label"], type=Label) for row in rows]
+    async def append(self, name: str, position: int, frames: Sequence[bytes]) -> None:
+        rows = [(name, position + i, frame.decode()) for i, frame in enumerate(frames)]
+        try:
+            await self.pool.executemany("INSERT INTO tape_frames VALUES ($1, $2, $3)", rows)
+        except UniqueViolationError:
+            raise TapeConflict(name) from None
