@@ -3,9 +3,9 @@ from pathlib import Path
 
 from msgspec.json import Decoder, decode, encode
 
-from tapehead.core.event import Event
-from tapehead.core.tape import Frame, Label
+from tapehead.event import Event
 from tapehead.media.mem import MemTape
+from tapehead.tape import Frame, Label
 
 
 def read_label(path: Path) -> Label:

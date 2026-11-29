@@ -23,13 +23,13 @@ from pathlib import Path
 from chat import OpenAIProvider, open_tape, render
 from openai import AsyncOpenAI
 
-from tapehead.core.event import Compacted, Edit, Pruned, Returned
-from tapehead.core.head import Head
-from tapehead.core.message import ToolMessage, UserMessage
-from tapehead.core.play import compaction, cuts
-from tapehead.core.tape import Frame
-from tapehead.kit.tool import tool
+from tapehead.event import Compacted, Edit, Pruned, Returned
+from tapehead.head import Head
 from tapehead.media.fs import FsSilo
+from tapehead.message import ToolMessage, UserMessage
+from tapehead.play import compaction, cuts
+from tapehead.tape import Frame
+from tapehead.tool import tool
 
 PATHS = ["/api/orders", "/api/users", "/api/search", "/api/payments", "/health"]
 

@@ -2,7 +2,7 @@ from typing import Protocol
 
 from msgspec import Struct
 
-from tapehead.core.event import Event
+from tapehead.event import Event
 
 
 class Label(Struct):

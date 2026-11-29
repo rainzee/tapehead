@@ -7,15 +7,15 @@ import pytest
 from msgspec import to_builtins
 from scripted import ScriptedProvider
 
-from tapehead.core.delta import TextDelta, ToolCallDelta, UsageDelta, settle
-from tapehead.core.event import Aborted, Dispatched, Generated, Prompted, Returned, Yielded
-from tapehead.core.head import Head
-from tapehead.core.message import AssistantMessage, ToolMessage, UserMessage
-from tapehead.core.play import mend, play
-from tapehead.core.tape import Label
-from tapehead.kit.tool import tool
+from tapehead.delta import TextDelta, ToolCallDelta, UsageDelta, settle
+from tapehead.event import Aborted, Dispatched, Generated, Prompted, Returned, Yielded
+from tapehead.head import Head
 from tapehead.media.fs import FsSilo
 from tapehead.media.mem import MemTape
+from tapehead.message import AssistantMessage, ToolMessage, UserMessage
+from tapehead.play import mend, play
+from tapehead.tape import Label
+from tapehead.tool import tool
 
 
 @tool

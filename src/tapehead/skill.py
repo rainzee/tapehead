@@ -5,7 +5,7 @@ from pathlib import Path
 from msgspec import DecodeError, Struct, ValidationError
 from msgspec.yaml import decode
 
-from tapehead.kit.tool import FunctionTool, tool
+from tapehead.tool import FunctionTool, tool
 
 NAME_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 

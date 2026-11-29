@@ -4,13 +4,13 @@ from pathlib import Path
 import pytest
 from scripted import ScriptedProvider
 
-from tapehead.core.delta import TextDelta, ToolCallDelta
-from tapehead.core.head import Head
-from tapehead.core.message import AssistantMessage, SystemMessage, ToolMessage, UserMessage
-from tapehead.core.play import play
-from tapehead.core.tape import Label
-from tapehead.kit.skill import load_skills, render_skills, skill_tool
+from tapehead.delta import TextDelta, ToolCallDelta
+from tapehead.head import Head
 from tapehead.media.mem import MemTape
+from tapehead.message import AssistantMessage, SystemMessage, ToolMessage, UserMessage
+from tapehead.play import play
+from tapehead.skill import load_skills, render_skills, skill_tool
+from tapehead.tape import Label
 
 DEPLOY_SKILL = """\
 ---

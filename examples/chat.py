@@ -31,15 +31,14 @@ from openai.types.chat import (
     ChatCompletionToolParam,
 )
 
-from tapehead.core.delta import Delta, ReasoningDelta, TextDelta, ToolCallDelta, UsageDelta
-from tapehead.core.event import Aborted, Generated, Returned, Yielded
-from tapehead.core.head import Head
-from tapehead.core.message import AssistantMessage, Message, SystemMessage, ToolMessage, UserMessage
-from tapehead.core.provider import ContextOverflow
-from tapehead.core.tape import Frame, Label
-from tapehead.core.tool import ToolDefinition
-from tapehead.kit.tool import tool
+from tapehead.delta import Delta, ReasoningDelta, TextDelta, ToolCallDelta, UsageDelta
+from tapehead.event import Aborted, Generated, Returned, Yielded
+from tapehead.head import Head
 from tapehead.media.fs import FsSilo, FsTape
+from tapehead.message import AssistantMessage, Message, SystemMessage, ToolMessage, UserMessage
+from tapehead.provider import ContextOverflow
+from tapehead.tape import Frame, Label
+from tapehead.tool import ToolDefinition, tool
 
 DIM, RESET = "\033[2m", "\033[0m"
 

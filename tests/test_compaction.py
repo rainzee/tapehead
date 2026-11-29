@@ -3,16 +3,15 @@ from collections.abc import AsyncIterator, Sequence
 
 import pytest
 
-from tapehead.core.delta import Delta, TextDelta, ToolCallDelta, settle
-from tapehead.core.event import Aborted, Compacted, Configured, Dispatched, Edit, Generated, Prompted, Returned, Yielded
-from tapehead.core.head import Head
-from tapehead.core.message import AssistantMessage, Message, ToolMessage, UserMessage
-from tapehead.core.play import Context, cuts, play
-from tapehead.core.provider import ContextOverflow
-from tapehead.core.tape import Frame, Label
-from tapehead.core.tool import ToolDefinition
-from tapehead.kit.tool import tool
+from tapehead.delta import Delta, TextDelta, ToolCallDelta, settle
+from tapehead.event import Aborted, Compacted, Configured, Dispatched, Edit, Generated, Prompted, Returned, Yielded
+from tapehead.head import Head
 from tapehead.media.mem import MemTape
+from tapehead.message import AssistantMessage, Message, ToolMessage, UserMessage
+from tapehead.play import Context, cuts, play
+from tapehead.provider import ContextOverflow
+from tapehead.tape import Frame, Label
+from tapehead.tool import ToolDefinition, tool
 
 
 def new_tape() -> MemTape:

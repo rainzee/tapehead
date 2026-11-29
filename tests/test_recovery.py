@@ -5,15 +5,14 @@ from pathlib import Path
 import pytest
 from scripted import ScriptedProvider
 
-from tapehead.core.delta import Delta, TextDelta, ToolCallDelta
-from tapehead.core.event import Dispatched, Returned
-from tapehead.core.head import Head
-from tapehead.core.message import AssistantMessage, Message, ToolMessage
-from tapehead.core.tape import Label
-from tapehead.core.tool import ToolDefinition
-from tapehead.kit.tool import tool
+from tapehead.delta import Delta, TextDelta, ToolCallDelta
+from tapehead.event import Dispatched, Returned
+from tapehead.head import Head
 from tapehead.media.fs import FsSilo
 from tapehead.media.mem import MemTape
+from tapehead.message import AssistantMessage, Message, ToolMessage
+from tapehead.tape import Label
+from tapehead.tool import ToolDefinition, tool
 
 
 class Killed(BaseException):

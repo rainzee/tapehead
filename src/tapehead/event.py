@@ -2,9 +2,9 @@ from typing import Literal
 
 from msgspec import Struct
 
-from tapehead.core.delta import Delta, settle
-from tapehead.core.message import AssistantMessage, SystemMessage, ToolMessage, UserMessage
-from tapehead.core.tool import ToolDefinition
+from tapehead.delta import Delta, settle
+from tapehead.message import AssistantMessage, SystemMessage, ToolMessage, UserMessage
+from tapehead.tool import ToolDefinition
 
 
 class Configured(Struct, tag="configured"):

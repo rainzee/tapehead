@@ -4,16 +4,15 @@ from collections.abc import AsyncIterator
 import pytest
 from scripted import ScriptedProvider
 
-from tapehead.core.delta import Delta, TextDelta, ToolCallDelta
-from tapehead.core.event import Aborted, Compacted, Edit, Generated, Pruned, Returned, Yielded
-from tapehead.core.head import Head
-from tapehead.core.message import Message, ToolMessage, UserMessage
-from tapehead.core.play import Context, cuts, play
-from tapehead.core.provider import ContextOverflow
-from tapehead.core.tape import Frame, Label
-from tapehead.core.tool import ToolDefinition
-from tapehead.kit.tool import tool
+from tapehead.delta import Delta, TextDelta, ToolCallDelta
+from tapehead.event import Aborted, Compacted, Edit, Generated, Pruned, Returned, Yielded
+from tapehead.head import Head
 from tapehead.media.mem import MemTape
+from tapehead.message import Message, ToolMessage, UserMessage
+from tapehead.play import Context, cuts, play
+from tapehead.provider import ContextOverflow
+from tapehead.tape import Frame, Label
+from tapehead.tool import ToolDefinition, tool
 
 LOG = "timeout path=/api/orders\n" * 200
 

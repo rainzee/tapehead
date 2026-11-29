@@ -2,7 +2,7 @@ from collections.abc import Sequence
 
 from msgspec import Struct
 
-from tapehead.core.message import AssistantMessage, ToolCall
+from tapehead.message import AssistantMessage, ToolCall
 
 
 class TextDelta(Struct, tag="text"):
