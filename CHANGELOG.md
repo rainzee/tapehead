@@ -7,6 +7,7 @@
 ### 新增
 
 - 顶层导出宿主最常用的名字：`Head`、`Silo`、`Label`、`Frame`、`tool`、`ToolDefinition`、`Provider`、`ContextOverflow`，以及各种 Delta 和 Message，其余仍从各自的子模块导入
+- `OpenAIProvider`：对接内网 OpenAI 兼容接口的 Provider，随 `tapehead[openai]` 安装，宿主不必再自己写
 
 ### 变更
 
