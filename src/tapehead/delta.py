@@ -27,10 +27,6 @@ class ToolCallDelta(Struct, tag="tool_call"):
     name: str | None = None
     chunk: str = ""
 
-    def __post_init__(self) -> None:
-        if not self.id:
-            raise ValueError("工具调用增量缺少 id")
-
 
 class UsageDelta(Struct, tag="usage"):
     """一次模型调用的 token 用量"""

@@ -98,7 +98,7 @@ class OpenAIProvider:
 | `AssistantMessage.reasoning` | 各家不同，vLLM 收发都是 `reasoning` | 不在 OpenAI 的类型里，是否回传、是否要额外的开关，由部署决定 |
 | `AssistantMessage.tool_calls` | `tool_calls` | 为空时省略这个字段，不能传空数组 |
 | 没有工具 | `tools` | 同样省略，不能传空数组 |
-| `ToolCallDelta.id` | `delta.tool_calls[].id` | 上游只在第一片给 id，之后只给 `index`，Provider 要给每一片补上 id，缺少 id 的增量构造不出来 |
+| `ToolCallDelta.id` | `delta.tool_calls[].id` | 上游只在第一片给 id，之后只给 `index`，Provider 要给每一片补上 id，漏了会把一次调用结算成好几个 |
 | `UsageDelta` | `chunk.usage` | 要打开 `stream_options.include_usage`，`prompt_tokens_details` 经常没有 |
 | `ContextOverflow` | 输入超出窗口的报错 | 只在服务端明确报告时抛出，怎么判别因部署而异，上面的实现没有做 |
 
