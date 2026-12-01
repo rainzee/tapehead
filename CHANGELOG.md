@@ -6,7 +6,7 @@
 
 ### 新增
 
-- 顶层导出：`from tapehead import Head, Silo, tool` 这样的写法可用，涵盖 Head、Tape 与 Silo、Event、Delta、Message、Provider、工具的全部词汇。介质和技能有可选依赖，仍从 `tapehead.media.*` 和 `tapehead.skill` 导入，回放的函数仍在 `tapehead.play`
+- 顶层导出宿主最常用的名字：`Head`、`Silo`、`Label`、`Frame`、`tool`、`ToolDefinition`、`Provider`、`ContextOverflow`，以及各种 Delta 和 Message，其余仍从各自的子模块导入
 
 ### 变更
 
