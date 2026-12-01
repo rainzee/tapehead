@@ -45,7 +45,7 @@ class Head:
     ) -> None:
         """
         参数
-        - model: 模型
+        - model: 模型, 每一步调用一次
         - tools: 可用的工具, 模型按名字调用, 不能重名
         - system_prompt: 系统提示, 和工具定义一起作为 Configured 落带, 只在变化时写
         - max_steps: 单轮最多被接纳的模型调用次数
@@ -90,7 +90,7 @@ class Head:
                 context = play(await tape.read())
                 stream: list[Delta] = []
                 try:
-                    async for delta in self.model.generate(context.messages, context.tools):
+                    async for delta in self.model(context.messages, context.tools):
                         stream.append(delta)
                         yield delta
                     break

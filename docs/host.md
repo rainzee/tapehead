@@ -4,24 +4,31 @@
 
 ## Model
 
-内核只约定 Model 的形状，实现放在 `tapehead.models` 下，按真名一家一个文件。
+Model 是一个函数：给它上下文和工具定义，它流出一次生成的增量。
 
-内网的模型服务都走 OpenAI 兼容接口，用 `OpenAIModel`，随 `tapehead[openai]` 安装：
+内网的模型都部署在 vLLM 上，用 `vllm` 得到一个，随 `tapehead[vllm]` 安装：
 
 ```python
 from openai import AsyncOpenAI
 
 from tapehead import Head
-from tapehead.models.openai import OpenAIModel
+from tapehead.models.vllm import vllm
 
 client = AsyncOpenAI(base_url=..., api_key=...)
-model = OpenAIModel(client, "qwen", max_tokens=8192)
-head = Head(model, tools=[...])
+head = Head(vllm(client, "qwen", max_tokens=8192), tools=[...])
 ```
 
 模型名之后的参数原样交给每一次请求，输出上限、`extra_body` 里的部署开关都从这里给。
 
-它按内网网关的现实写成：vLLM 部署，推理收发都在 `reasoning` 字段，输入超出窗口时按 vLLM 的报错认出并抛出 `ContextOverflow`。部署不一样的服务，自己实现 `Model` 的 `generate`，把上游的分块转成 Delta，工具调用的每一片增量都要带 id。
+别的服务，自己写一个 async 生成器函数，把上游的分块转成 Delta：
+
+```python
+async def model(messages: list[Message], tools: list[ToolDefinition]) -> AsyncIterator[Delta]:
+    async for chunk in ...:
+        yield TextDelta(chunk=chunk)
+```
+
+工具调用的每一片增量都要带 id。输入超出窗口，而且服务端明确这样报告时，抛出 `ContextOverflow`。
 
 ## 同一盘 Tape 上的两个请求
 

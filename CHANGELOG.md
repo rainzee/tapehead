@@ -7,12 +7,12 @@
 ### 新增
 
 - 顶层导出宿主最常用的名字：`Head`、`Silo`、`Label`、`Frame`、`tool`、`ToolDefinition`、`Model`、`ContextOverflow`，以及各种 Delta 和 Message，其余仍从各自的子模块导入
-- `OpenAIModel`：内网 OpenAI 兼容接口上的 Model，随 `tapehead[openai]` 安装，宿主不必再自己写
+- `vllm`：给出 vLLM 上的一个 Model，内网的模型都部署在它上面，随 `tapehead[vllm]` 安装，宿主不必再自己写
 
 ### 变更
 
 - `Silo.create` 接收名字而不是 Label，创建时间由 Silo 填写：`silo.create(Label(name=..., created_at=time.time()))` 改为 `silo.create(name)`
-- Provider 改名为 Model，它的方法 `stream` 改名为 `generate`：模型生成，Tape 上录下 `Generated`。相应地 `tapehead.provider` 变成 `tapehead.model`，`Head` 的第一个参数叫 `model`
+- Provider 改名为 Model，并且从带 `stream` 方法的对象变成一个函数：给它上下文和工具定义，它流出一次生成的增量。相应地 `tapehead.provider` 变成 `tapehead.model`，`Head` 的第一个参数叫 `model`
 
 ## [0.0.2] - 2026-11-30
 

@@ -30,7 +30,7 @@ skills = [
 pg = [
     "asyncpg>=0.30",
 ]
-openai = [
+vllm = [
     "openai>=2",
 ]
 

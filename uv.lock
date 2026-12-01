@@ -494,14 +494,14 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
-openai = [
-    { name = "openai" },
-]
 pg = [
     { name = "asyncpg" },
 ]
 skills = [
     { name = "pyyaml" },
+]
+vllm = [
+    { name = "openai" },
 ]
 
 [package.dev-dependencies]
@@ -517,10 +517,10 @@ dev = [
 requires-dist = [
     { name = "asyncpg", marker = "extra == 'pg'", specifier = ">=0.30" },
     { name = "msgspec", specifier = ">=0.21.1" },
-    { name = "openai", marker = "extra == 'openai'", specifier = ">=2" },
+    { name = "openai", marker = "extra == 'vllm'", specifier = ">=2" },
     { name = "pyyaml", marker = "extra == 'skills'", specifier = ">=6.0.3" },
 ]
-provides-extras = ["skills", "pg", "openai"]
+provides-extras = ["skills", "pg", "vllm"]
 
 [package.metadata.requires-dev]
 dev = [

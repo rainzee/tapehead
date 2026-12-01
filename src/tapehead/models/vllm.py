@@ -6,12 +6,12 @@ from openai.types.chat import ChatCompletionMessageParam, ChatCompletionToolPara
 
 from tapehead.delta import Delta, ReasoningDelta, TextDelta, ToolCallDelta, UsageDelta
 from tapehead.message import AssistantMessage, Message, SystemMessage, ToolMessage, UserMessage
-from tapehead.model import ContextOverflow
+from tapehead.model import ContextOverflow, Model
 from tapehead.tool import ToolDefinition
 
 
 def to_openai(message: Message) -> ChatCompletionMessageParam:
-    """把回放得出的消息转成 OpenAI 的消息, 推理从 reasoning 字段来, 也从这个字段回传"""
+    """把回放得出的消息转成 OpenAI 的消息, vLLM 的推理在 reasoning 字段, 也从这个字段回传"""
 
     match message:
         case SystemMessage(content=content):
@@ -42,30 +42,24 @@ def to_openai_tool(definition: ToolDefinition) -> ChatCompletionToolParam:
     }
 
 
-class OpenAIModel:
-    """OpenAI 兼容接口上的模型, 按内网网关的现实写成: vLLM 部署, 推理收发都在 reasoning 字段"""
+def vllm(client: AsyncOpenAI, name: str, **params: Any) -> Model:
+    """vLLM 上的一个模型, 走它的 OpenAI 兼容接口
 
-    def __init__(self, client: AsyncOpenAI, name: str, **params: Any) -> None:
-        """
-        参数
-        - client: OpenAI 客户端, 由宿主提供和关闭
-        - name: 模型名
-        - params: 每次调用都带上的请求参数, 原样交给 chat.completions.create, 如 max_tokens 和 extra_body
-        """
+    参数
+    - client: OpenAI 客户端, 由宿主提供和关闭
+    - name: 模型名
+    - params: 每次生成都带上的请求参数, 原样交给 chat.completions.create, 如 max_tokens 和 extra_body
+    """
 
-        self.client = client
-        self.name = name
-        self.params = params
-
-    async def generate(self, messages: list[Message], tools: list[ToolDefinition]) -> AsyncIterator[Delta]:
+    async def generate(messages: list[Message], tools: list[ToolDefinition]) -> AsyncIterator[Delta]:
         try:
-            chunks = await self.client.chat.completions.create(
-                model=self.name,
+            chunks = await client.chat.completions.create(
+                model=name,
                 messages=[to_openai(message) for message in messages],
                 tools=[to_openai_tool(definition) for definition in tools] or omit,
                 stream=True,
                 stream_options={"include_usage": True},
-                **self.params,
+                **params,
             )
         except BadRequestError as error:
             if error.code == "context_length_exceeded" or "maximum context length" in error.message:
@@ -89,6 +83,11 @@ class OpenAIModel:
                     yield TextDelta(chunk=delta.content)
                 for call in delta.tool_calls or []:
                     call_id = call_ids.setdefault(call.index, call.id or "")
-                    name = call.function.name if call.function else None
-                    arguments = call.function.arguments if call.function else None
-                    yield ToolCallDelta(id=call_id, name=name, chunk=arguments or "")
+                    function = call.function
+                    yield ToolCallDelta(
+                        id=call_id,
+                        name=function.name if function else None,
+                        chunk=(function.arguments if function else None) or "",
+                    )
+
+    return generate
