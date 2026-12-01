@@ -9,7 +9,7 @@ from tapehead.event import Event
 
 
 class Label(Struct):
-    """磁带标签, 创建时写定, 此后不变, 不读帧即可得到"""
+    """磁带标签, 创建时写定, 此后不变, 不读帧即可得到, created_at 由 Silo.create 填写"""
 
     name: str
     created_at: float
@@ -112,14 +112,15 @@ class Silo:
 
         self.medium = medium
 
-    async def create(self, label: Label) -> Tape:
-        """新建一盘带, 同名的带已存在时抛出 TapeExists
+    async def create(self, name: str) -> Tape:
+        """新建一盘带, 创建时间由带库填写, 同名的带已存在时抛出 TapeExists
 
         参数
-        - label: 磁带标签
+        - name: 磁带名, 这盘带在库里唯一的身份
         """
 
-        await self.medium.create(label.name, encode(label))
+        label = Label(name=name, created_at=time.time())
+        await self.medium.create(name, encode(label))
 
         return Tape(label, self.medium, [])
 

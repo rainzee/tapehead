@@ -29,15 +29,15 @@ from tapehead.media.mem import MemMedium
 from tapehead.media.pg import PgMedium
 from tapehead.media.sqlite import SqliteMedium
 from tapehead.message import SystemMessage, ToolMessage, UserMessage
-from tapehead.tape import Frame, Label, Silo, TapeConflict, TapeExists, TapeNotFound
+from tapehead.tape import Frame, Silo, TapeConflict, TapeExists, TapeNotFound
 from tapehead.tool import ToolDefinition
 
 CRASH = """
-import asyncio, os, sys, time
+import asyncio, os, sys
 from pathlib import Path
 from tapehead.event import Prompted
 from tapehead.message import UserMessage
-from tapehead.tape import Label, Silo
+from tapehead.tape import Silo
 
 async def main() -> None:
     kind, where, schema = sys.argv[1:]
@@ -52,7 +52,7 @@ async def main() -> None:
         from tapehead.media.pg import PgMedium
         medium = PgMedium(await create_pool(where, server_settings={"search_path": schema}))
         await medium.prepare()
-    tape = await Silo(medium).create(Label(name="chat", created_at=time.time()))
+    tape = await Silo(medium).create("chat")
     await tape.record(Prompted(message=UserMessage(content="杭州天气")))
     os._exit(1)
 
@@ -128,10 +128,6 @@ async def storage(request: pytest.FixtureRequest, tmp_path: Path) -> AsyncIterat
                 await admin.close()
 
 
-def new_label() -> Label:
-    return Label(name="chat", created_at=time.time())
-
-
 def sample_events() -> list[Event]:
     """覆盖每一类事件和每一类增量的样本, 工具结果里带着 NUL 字节, 引号和反斜杠"""
 
@@ -161,19 +157,21 @@ def sample_events() -> list[Event]:
 
 @pytest.mark.asyncio
 async def test_a_label_means_a_tape(storage: Storage) -> None:
-    """建带之后 list 能看到它的标签, open 得到一盘空带, 同名的带不能再建, 没建过的带打不开"""
+    """建带时带库填上创建时间, 之后 list 能看到它的标签, open 得到一盘空带, 同名的带不能再建, 没建过的带打不开"""
 
     silo = await storage.connect()
-    label = new_label()
-    await silo.create(label)
+    before = time.time()
+    label = (await silo.create("chat")).label
 
+    assert label.name == "chat"
+    assert before <= label.created_at <= time.time()
     assert await silo.list() == [label]
-    tape = await silo.open(label.name)
+    tape = await silo.open("chat")
     assert tape.label == label
     assert await tape.read() == []
 
     with pytest.raises(TapeExists):
-        await silo.create(new_label())
+        await silo.create("chat")
     with pytest.raises(TapeNotFound):
         await silo.open("nope")
 
@@ -182,7 +180,7 @@ async def test_a_label_means_a_tape(storage: Storage) -> None:
 async def test_frames_are_contiguous_and_stamped(storage: Storage) -> None:
     """分几批录入后, read 按录入顺序给出全部帧, 就是 record 返回的那些, 录入时间不随位置倒退, 切片符合 [start, stop)"""
 
-    tape = await (await storage.connect()).create(new_label())
+    tape = await (await storage.connect()).create("chat")
     events = sample_events()
     recorded: list[Frame] = []
     for batch in (events[:1], events[1:4], [], events[4:]):
@@ -201,16 +199,15 @@ async def test_frames_are_contiguous_and_stamped(storage: Storage) -> None:
 async def test_recorded_frames_are_seen_by_another_process(storage: Storage) -> None:
     """录入一返回, 另一个库实例打开同名带就能读回全部帧, 每一类事件都原样往返, 接着录时位置从原长度继续"""
 
-    label = new_label()
     events = sample_events()
-    tape = await (await storage.connect()).create(label)
+    tape = await (await storage.connect()).create("chat")
     before = await tape.record(*events[:6])
 
-    tape = await (await storage.connect()).open(label.name)
+    tape = await (await storage.connect()).open("chat")
     assert await tape.read() == before
     after = await tape.record(*events[6:])
 
-    tape = await (await storage.connect()).open(label.name)
+    tape = await (await storage.connect()).open("chat")
     assert await tape.read() == before + after
 
 
@@ -218,20 +215,19 @@ async def test_recorded_frames_are_seen_by_another_process(storage: Storage) -> 
 async def test_a_stale_tape_cannot_record(storage: Storage) -> None:
     """两个写入方打开同一盘带, 一个录入之后, 另一个手里的带已经过期, 它的整批录入被拒绝, 一帧不留, 重新打开后才能接着录"""
 
-    label = new_label()
-    await (await storage.connect()).create(label)
-    tape = await (await storage.connect()).open(label.name)
-    stale = await (await storage.connect()).open(label.name)
+    await (await storage.connect()).create("chat")
+    tape = await (await storage.connect()).open("chat")
+    stale = await (await storage.connect()).open("chat")
     recorded = await tape.record(Prompted(message=UserMessage(content="杭州天气")))
 
     with pytest.raises(TapeConflict):
         await stale.record(Prompted(message=UserMessage(content="上海天气")), Yielded(reason="completed"))
     assert await stale.read() == []
-    assert await (await (await storage.connect()).open(label.name)).read() == recorded
+    assert await (await (await storage.connect()).open("chat")).read() == recorded
 
-    fresh = await (await storage.connect()).open(label.name)
+    fresh = await (await storage.connect()).open("chat")
     recorded += await fresh.record(Yielded(reason="completed"))
-    assert await (await (await storage.connect()).open(label.name)).read() == recorded
+    assert await (await (await storage.connect()).open("chat")).read() == recorded
 
 
 @pytest.mark.asyncio

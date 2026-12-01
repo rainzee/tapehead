@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.0.3] - 未发布
+
+来自第一个宿主的接入反馈。
+
+### 新增
+
+- 顶层导出宿主最常用的名字：`Head`、`Silo`、`Label`、`Frame`、`tool`、`ToolDefinition`、`Provider`、`ContextOverflow`，以及各种 Delta 和 Message，其余仍从各自的子模块导入
+
+### 变更
+
+- `Silo.create` 接收名字而不是 Label，创建时间由 Silo 填写：`silo.create(Label(name=..., created_at=time.time()))` 改为 `silo.create(name)`
+
 ## [0.0.2] - 2026-11-30
 
 TapeHead 本身成为 Core，Tape 成为架在 Medium 之上的类，并有了数据库介质。宿主需要改动才能升级，磁带的文件格式不变，0.0.1 录下的 Tape 可以直接读。
