@@ -11,6 +11,7 @@
 ### 变更
 
 - `Silo.create` 接收名字而不是 Label，创建时间由 Silo 填写：`silo.create(Label(name=..., created_at=time.time()))` 改为 `silo.create(name)`
+- `ToolCallDelta` 的 id 不能为空，缺少 id 的增量在构造时报错，不再被悄悄结算成一个多余的工具调用
 
 ## [0.0.2] - 2026-11-30
 
