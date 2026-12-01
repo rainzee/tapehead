@@ -15,8 +15,8 @@ from tapehead.event import (
     YieldReason,
 )
 from tapehead.message import SystemMessage, ToolCall, ToolMessage, UserMessage
+from tapehead.model import ContextOverflow, Model
 from tapehead.play import admit, configuration, mend, play
-from tapehead.provider import ContextOverflow, Provider
 from tapehead.tape import Frame, Tape
 from tapehead.tool import Tool
 
@@ -36,7 +36,7 @@ class Head:
 
     def __init__(
         self,
-        provider: Provider,
+        model: Model,
         tools: Sequence[Tool] = (),
         system_prompt: str = "",
         max_steps: int = 50,
@@ -45,7 +45,7 @@ class Head:
     ) -> None:
         """
         参数
-        - provider: 模型提供方
+        - model: 模型
         - tools: 可用的工具, 模型按名字调用, 不能重名
         - system_prompt: 系统提示, 和工具定义一起作为 Configured 落带, 只在变化时写
         - max_steps: 单轮最多被接纳的模型调用次数
@@ -55,7 +55,7 @@ class Head:
           按顺序校验并落带后重试一次, 给不出时返回空列表, 摘要和占位都要交代丢弃了什么, 模型才不会在不知情时只做一半
         """
 
-        self.provider = provider
+        self.model = model
         definitions = [tool.definition for tool in tools]
         names = [definition.name for definition in definitions]
         if duplicated := sorted({name for name in names if names.count(name) > 1}):
@@ -90,7 +90,7 @@ class Head:
                 context = play(await tape.read())
                 stream: list[Delta] = []
                 try:
-                    async for delta in self.provider.stream(context.messages, context.tools):
+                    async for delta in self.model.generate(context.messages, context.tools):
                         stream.append(delta)
                         yield delta
                     break

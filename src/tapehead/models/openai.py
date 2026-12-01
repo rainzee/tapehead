@@ -6,7 +6,7 @@ from openai.types.chat import ChatCompletionMessageParam, ChatCompletionToolPara
 
 from tapehead.delta import Delta, ReasoningDelta, TextDelta, ToolCallDelta, UsageDelta
 from tapehead.message import AssistantMessage, Message, SystemMessage, ToolMessage, UserMessage
-from tapehead.provider import ContextOverflow
+from tapehead.model import ContextOverflow
 from tapehead.tool import ToolDefinition
 
 
@@ -42,25 +42,25 @@ def to_openai_tool(definition: ToolDefinition) -> ChatCompletionToolParam:
     }
 
 
-class OpenAIProvider:
-    """OpenAI 兼容接口的模型提供方, 按内网网关的现实写成: vLLM 部署, 推理收发都在 reasoning 字段"""
+class OpenAIModel:
+    """OpenAI 兼容接口上的模型, 按内网网关的现实写成: vLLM 部署, 推理收发都在 reasoning 字段"""
 
-    def __init__(self, client: AsyncOpenAI, model: str, **params: Any) -> None:
+    def __init__(self, client: AsyncOpenAI, name: str, **params: Any) -> None:
         """
         参数
         - client: OpenAI 客户端, 由宿主提供和关闭
-        - model: 模型名
+        - name: 模型名
         - params: 每次调用都带上的请求参数, 原样交给 chat.completions.create, 如 max_tokens 和 extra_body
         """
 
         self.client = client
-        self.model = model
+        self.name = name
         self.params = params
 
-    async def stream(self, messages: list[Message], tools: list[ToolDefinition]) -> AsyncIterator[Delta]:
+    async def generate(self, messages: list[Message], tools: list[ToolDefinition]) -> AsyncIterator[Delta]:
         try:
             chunks = await self.client.chat.completions.create(
-                model=self.model,
+                model=self.name,
                 messages=[to_openai(message) for message in messages],
                 tools=[to_openai_tool(definition) for definition in tools] or omit,
                 stream=True,
