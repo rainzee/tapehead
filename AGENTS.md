@@ -1,2 +1,3 @@
-- `tapehead` 整体就是 core, 内部不分层, 定位和边界见 [docs/concepts/core.md](docs/concepts/core.md)
-- 新东西能否进入 tapehead, 按 core.md 末尾的两个问题判断, 拿不准时留给业务 harness
+- Core 是 Tape 的规则和读写它的循环, 定位和边界见 [docs/concepts/core.md](docs/concepts/core.md), 包内不设 core 子包
+- 新东西能否进入 Core, 按 core.md 末尾的两个问题判断, 拿不准时留给业务 harness
+- `media/`, `models/`, `skill.py` 是填 Core 所约定形状的实现, 不是 Core, Head 和 Tape 不认识它们
