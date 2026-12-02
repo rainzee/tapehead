@@ -62,7 +62,7 @@ class Yielded(Struct, tag="yielded"):
 class Compacted(Struct, tag="compacted"):
     """位置 start 之前的历史由摘要 message 代替, 已录的帧不变, 只改变回放
 
-    message 必须能独立代替 [0, start) 的全部历史, 包括之前的摘要, 是与模型提供方无关的纯文本
+    message 必须能独立代替 [0, start) 的全部历史, 包括之前的摘要, 是与具体模型无关的纯文本
     """
 
     start: int
