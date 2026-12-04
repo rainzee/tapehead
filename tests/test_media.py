@@ -2,14 +2,19 @@ import asyncio
 import os
 import sys
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from uuid import uuid4
 
+import boto3
 import pytest
 import pytest_asyncio
 from asyncpg import connect, create_pool
+from moto.server import ThreadedMotoServer
+from obstore import delete_async
+from obstore import list as list_objects
+from obstore.store import S3Store
 
 from tapehead.delta import Delta, ReasoningDelta, TextDelta, ToolCallDelta, UsageDelta, settle
 from tapehead.event import (
@@ -27,6 +32,7 @@ from tapehead.event import (
 from tapehead.media.fs import FsMedium
 from tapehead.media.mem import MemMedium
 from tapehead.media.pg import PgMedium
+from tapehead.media.s3 import S3Medium
 from tapehead.media.sqlite import SqliteMedium
 from tapehead.message import SystemMessage, ToolMessage, UserMessage
 from tapehead.tape import Frame, Silo, TapeConflict, TapeExists, TapeNotFound
@@ -41,7 +47,20 @@ from tapehead.tape import Silo
 
 async def main() -> None:
     kind, where, schema = sys.argv[1:]
-    if kind == "fs":
+    if kind == "s3":
+        from obstore.store import S3Store
+        from tapehead.media.s3 import S3Medium
+        bucket, prefix = schema.split("/", 1)
+        medium = S3Medium(S3Store(
+            bucket,
+            prefix=prefix,
+            endpoint=where,
+            access_key_id=os.environ["TAPEHEAD_S3_ACCESS_KEY"],
+            secret_access_key=os.environ["TAPEHEAD_S3_SECRET_KEY"],
+            region="us-east-1",
+            client_options={"allow_http": True},
+        ))
+    elif kind == "fs":
         from tapehead.media.fs import FsMedium
         medium = FsMedium(Path(where))
     elif kind == "sqlite":
@@ -60,6 +79,36 @@ asyncio.run(main())
 """
 
 
+def s3_store(endpoint: str, bucket: str, prefix: str) -> S3Store:
+    """连到测试桶里的一个前缀, 凭证取自 TAPEHEAD_S3_ACCESS_KEY 和 TAPEHEAD_S3_SECRET_KEY"""
+
+    return S3Store(
+        bucket,
+        prefix=prefix,
+        endpoint=endpoint,
+        access_key_id=os.environ["TAPEHEAD_S3_ACCESS_KEY"],
+        secret_access_key=os.environ["TAPEHEAD_S3_SECRET_KEY"],
+        region="us-east-1",
+        client_options={"allow_http": True},
+    )
+
+
+@pytest.fixture(scope="session")
+def moto() -> Iterator[str]:
+    """本地的 S3 模拟服务, 给出端点, 桶名是 tapehead"""
+
+    server = ThreadedMotoServer(ip_address="127.0.0.1", port=0)
+    server.start()
+    endpoint = f"http://127.0.0.1:{server.get_host_and_port()[1]}"
+    boto3.client(
+        "s3", endpoint_url=endpoint, aws_access_key_id="testing", aws_secret_access_key="testing", region_name="us-east-1"
+    ).create_bucket(Bucket="tapehead")
+    try:
+        yield endpoint
+    finally:
+        server.stop()
+
+
 @dataclass
 class Storage:
     """一份空的存储"""
@@ -71,9 +120,14 @@ class Storage:
     """交给 CRASH 脚本的参数, 让另一个进程连到同一份存储, 非持久介质没有"""
 
 
-@pytest_asyncio.fixture(params=["mem", "fs", "sqlite", "pg"])
-async def storage(request: pytest.FixtureRequest, tmp_path: Path) -> AsyncIterator[Storage]:
-    """每个用例一份空的存储, pg 需要 TAPEHEAD_PG_DSN 指向一个真实的 PostgreSQL, 每个用例在自己的 schema 里跑, 结束时删掉"""
+@pytest_asyncio.fixture(params=["mem", "fs", "sqlite", "pg", "s3"])
+async def storage(request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[Storage]:
+    """每个用例一份空的存储
+
+    pg 需要 TAPEHEAD_PG_DSN 指向一个真实的 PostgreSQL, 每个用例在自己的 schema 里跑, 结束时删掉,
+    s3 默认连本地的 moto, 设置 TAPEHEAD_S3_ENDPOINT, TAPEHEAD_S3_BUCKET 和两个凭证时连真实的对象存储,
+    每个用例在自己的前缀里跑, 结束时删掉
+    """
 
     match request.param:
         case "mem":
@@ -102,6 +156,24 @@ async def storage(request: pytest.FixtureRequest, tmp_path: Path) -> AsyncIterat
             finally:
                 for medium in media:
                     medium.close()
+        case "s3":
+            endpoint = os.environ.get("TAPEHEAD_S3_ENDPOINT")
+            bucket = os.environ.get("TAPEHEAD_S3_BUCKET", "tapehead")
+            if endpoint is None:
+                endpoint = request.getfixturevalue("moto")
+                monkeypatch.setenv("TAPEHEAD_S3_ACCESS_KEY", "testing")
+                monkeypatch.setenv("TAPEHEAD_S3_SECRET_KEY", "testing")
+            prefix = f"test-{uuid4().hex}"
+
+            async def s3() -> Silo:
+                return Silo(S3Medium(s3_store(endpoint, bucket, prefix)))
+
+            try:
+                yield Storage(s3, ("s3", endpoint, f"{bucket}/{prefix}"))
+            finally:
+                store = s3_store(endpoint, bucket, prefix)
+                async for batch in list_objects(store):
+                    await delete_async(store, [meta["path"] for meta in batch])
         case _:
             dsn = os.environ.get("TAPEHEAD_PG_DSN")
             if dsn is None:
@@ -246,3 +318,36 @@ async def test_recorded_frames_survive_a_crash(storage: Storage) -> None:
 
     tape = await (await storage.connect()).open("chat")
     assert [type(frame.event) for frame in await tape.read()] == [Prompted, Yielded]
+
+
+@pytest.mark.asyncio
+async def test_s3_a_resent_batch_lands_once(moto: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """超时重发的一批与已落带的逐字节相同, 视为落带, 不是冲突, 带上只有一份, 内容不同的一批仍被拒绝"""
+
+    monkeypatch.setenv("TAPEHEAD_S3_ACCESS_KEY", "testing")
+    monkeypatch.setenv("TAPEHEAD_S3_SECRET_KEY", "testing")
+    medium = S3Medium(s3_store(moto, "tapehead", f"test-{uuid4().hex}"))
+    await medium.create("chat", b'{"name":"chat"}')
+
+    await medium.append("chat", 0, [b"1", b"2"])
+    await medium.append("chat", 0, [b"1", b"2"])
+    with pytest.raises(TapeConflict):
+        await medium.append("chat", 0, [b"1", b"3"])
+    assert await medium.load("chat") == (b'{"name":"chat"}', [b"1", b"2"])
+
+
+@pytest.mark.asyncio
+async def test_s3_nested_names_stay_apart(moto: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """名字是另一盘带名字加斜杠前缀时, 两盘带的帧互不混入, 都能列出"""
+
+    monkeypatch.setenv("TAPEHEAD_S3_ACCESS_KEY", "testing")
+    monkeypatch.setenv("TAPEHEAD_S3_SECRET_KEY", "testing")
+    silo = Silo(S3Medium(s3_store(moto, "tapehead", f"test-{uuid4().hex}")))
+    outer = await silo.create("team")
+    inner = await silo.create("team/alice")
+    await outer.record(Prompted(message=UserMessage(content="杭州天气")))
+    await inner.record(Prompted(message=UserMessage(content="上海天气")), Yielded(reason="completed"))
+
+    assert sorted(label.name for label in await silo.list()) == ["team", "team/alice"]
+    assert len(await (await silo.open("team")).read()) == 1
+    assert len(await (await silo.open("team/alice")).read()) == 2
