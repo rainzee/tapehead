@@ -55,9 +55,8 @@ async def main() -> None:
             bucket,
             prefix=prefix,
             endpoint=where,
-            access_key_id=os.environ["TAPEHEAD_S3_ACCESS_KEY"],
-            secret_access_key=os.environ["TAPEHEAD_S3_SECRET_KEY"],
-            region="us-east-1",
+            access_key_id=os.environ.get("TAPEHEAD_S3_ACCESS_KEY", "testing"),
+            secret_access_key=os.environ.get("TAPEHEAD_S3_SECRET_KEY", "testing"),
             client_options={"allow_http": True},
         ))
     elif kind == "fs":
@@ -80,16 +79,19 @@ asyncio.run(main())
 
 
 def s3_store(endpoint: str, bucket: str, prefix: str) -> S3Store:
-    """连到测试桶里的一个前缀, 凭证取自 TAPEHEAD_S3_ACCESS_KEY 和 TAPEHEAD_S3_SECRET_KEY"""
+    """连到测试桶里的一个前缀
+
+    凭证取自 TAPEHEAD_S3_ACCESS_KEY 和 TAPEHEAD_S3_SECRET_KEY, 没有时用 moto 接受的任意值,
+    moto 的开发服务器会关掉空闲连接, 复用到它时请求被重置, 所以不留空闲连接
+    """
 
     return S3Store(
         bucket,
         prefix=prefix,
         endpoint=endpoint,
-        access_key_id=os.environ["TAPEHEAD_S3_ACCESS_KEY"],
-        secret_access_key=os.environ["TAPEHEAD_S3_SECRET_KEY"],
-        region="us-east-1",
-        client_options={"allow_http": True},
+        access_key_id=os.environ.get("TAPEHEAD_S3_ACCESS_KEY", "testing"),
+        secret_access_key=os.environ.get("TAPEHEAD_S3_SECRET_KEY", "testing"),
+        client_options={"allow_http": True, "pool_max_idle_per_host": "0"},
     )
 
 
@@ -121,7 +123,7 @@ class Storage:
 
 
 @pytest_asyncio.fixture(params=["mem", "fs", "sqlite", "pg", "s3"])
-async def storage(request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[Storage]:
+async def storage(request: pytest.FixtureRequest, tmp_path: Path) -> AsyncIterator[Storage]:
     """每个用例一份空的存储
 
     pg 需要 TAPEHEAD_PG_DSN 指向一个真实的 PostgreSQL, 每个用例在自己的 schema 里跑, 结束时删掉,
@@ -161,8 +163,6 @@ async def storage(request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: p
             bucket = os.environ.get("TAPEHEAD_S3_BUCKET", "tapehead")
             if endpoint is None:
                 endpoint = request.getfixturevalue("moto")
-                monkeypatch.setenv("TAPEHEAD_S3_ACCESS_KEY", "testing")
-                monkeypatch.setenv("TAPEHEAD_S3_SECRET_KEY", "testing")
             prefix = f"test-{uuid4().hex}"
 
             async def s3() -> Silo:
@@ -321,11 +321,9 @@ async def test_recorded_frames_survive_a_crash(storage: Storage) -> None:
 
 
 @pytest.mark.asyncio
-async def test_s3_a_resent_batch_lands_once(moto: str, monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_s3_a_resent_batch_lands_once(moto: str) -> None:
     """超时重发的一批与已落带的逐字节相同, 视为落带, 不是冲突, 带上只有一份, 内容不同的一批仍被拒绝"""
 
-    monkeypatch.setenv("TAPEHEAD_S3_ACCESS_KEY", "testing")
-    monkeypatch.setenv("TAPEHEAD_S3_SECRET_KEY", "testing")
     medium = S3Medium(s3_store(moto, "tapehead", f"test-{uuid4().hex}"))
     await medium.create("chat", b'{"name":"chat"}')
 
@@ -337,11 +335,9 @@ async def test_s3_a_resent_batch_lands_once(moto: str, monkeypatch: pytest.Monke
 
 
 @pytest.mark.asyncio
-async def test_s3_nested_names_stay_apart(moto: str, monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_s3_nested_names_stay_apart(moto: str) -> None:
     """名字是另一盘带名字加斜杠前缀时, 两盘带的帧互不混入, 都能列出"""
 
-    monkeypatch.setenv("TAPEHEAD_S3_ACCESS_KEY", "testing")
-    monkeypatch.setenv("TAPEHEAD_S3_SECRET_KEY", "testing")
     silo = Silo(S3Medium(s3_store(moto, "tapehead", f"test-{uuid4().hex}")))
     outer = await silo.create("team")
     inner = await silo.create("team/alice")

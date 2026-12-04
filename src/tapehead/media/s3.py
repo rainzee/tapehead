@@ -1,7 +1,7 @@
 import asyncio
 from collections.abc import Sequence
 
-from obstore import get_async, put_async
+from obstore import get_async, list_with_delimiter_async, put_async
 from obstore import list as list_objects
 from obstore.exceptions import AlreadyExistsError
 from obstore.store import S3Store
@@ -10,12 +10,12 @@ from tapehead.tape import TapeConflict, TapeExists, TapeNotFound
 
 
 class S3Medium:
-    """S3 介质, 标签存在 labels/{name}.json, 一批帧是一个对象, 以第一帧的位置为键, 存在 frames/{name}/{position}.jsonl
+    """S3 介质, 标签存在 labels/{name}.json, 一批帧是一个对象, 以补零到 20 位的第一帧位置为键, 存在 frames/{name}/{position}.jsonl
 
     每个对象都用 If-None-Match: * 条件写入, 一个 PUT 不可分, 返回即落带, 位置已被占用时服务端拒绝,
     跨进程的单写也由服务端保证, 要求对象存储支持条件写入, AWS S3, Ceph RGW, MinIO 都支持
 
-    读带时从位置 0 沿着对象链读下去, 每个对象的帧数给出下一个对象的位置
+    冲突时一帧不写, 带下不会有链外的对象, 读带时按列出的字典序读出全部对象, 就是位置顺序
     """
 
     def __init__(self, store: S3Store) -> None:
@@ -35,52 +35,33 @@ class S3Medium:
 
     async def labels(self) -> list[bytes]:
         paths = [meta["path"] async for batch in list_objects(self.store, "labels/") for meta in batch]
-
-        return list(await asyncio.gather(*(self.read(path) for path in paths)))
+        return await asyncio.gather(*(self._read(path) for path in paths))
 
     async def load(self, name: str) -> tuple[bytes, list[bytes]]:
         try:
-            label = await self.read(f"labels/{name}.json")
+            label = await self._read(f"labels/{name}.json")
         except FileNotFoundError:
             raise TapeNotFound(name) from None
 
-        prefix = f"frames/{name}/"
-        listed = [meta["path"] async for batch in list_objects(self.store, prefix) for meta in batch]
-        paths = [path for path in listed if "/" not in path.removeprefix(prefix)]
-        batches = dict(zip(paths, await asyncio.gather(*(self.read(path) for path in paths)), strict=True))
-        frames: list[bytes] = []
-        while (data := batches.get(self.frames_path(name, len(frames)))) is not None:
-            frames += data.split(b"\n")
+        listed = await list_with_delimiter_async(self.store, f"frames/{name}/")
+        batches = await asyncio.gather(*(self._read(meta["path"]) for meta in listed["objects"]))
+        frames = [frame for data in batches for frame in data.split(b"\n")]
 
         return label, frames
 
     async def append(self, name: str, position: int, frames: Sequence[bytes]) -> None:
-        path = self.frames_path(name, position)
+        path = f"frames/{name}/{position:020d}.jsonl"
         data = b"\n".join(frames)
+
         try:
             await put_async(self.store, path, data, mode="create")
         except AlreadyExistsError:
-            # 超时重试时, 上一次请求可能已经写入, 内容逐字节相同说明落带的就是这一批
-            if await self.read(path) != data:
+            # obstore 在 5xx 或断连后会重试 PUT, 上一次可能已经写入, 内容逐字节相同说明落带的就是这一批
+            if await self._read(path) != data:
                 raise TapeConflict(name) from None
 
-    async def read(self, path: str) -> bytes:
-        """读出一个对象的全部字节, 不存在时抛出 FileNotFoundError
-
-        参数
-        - path: 对象在 store 内的路径
-        """
+    async def _read(self, path: str) -> bytes:
+        """读出 store 内一个对象的全部字节, 不存在时抛出 FileNotFoundError"""
 
         result = await get_async(self.store, path)
-
         return bytes(await result.bytes_async())
-
-    def frames_path(self, name: str, position: int) -> str:
-        """一批帧的对象路径, 位置补零到 20 位, 列出时字典序就是位置顺序
-
-        参数
-        - name: 磁带名
-        - position: 这一批第一帧的位置
-        """
-
-        return f"frames/{name}/{position:020d}.jsonl"
