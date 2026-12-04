@@ -7,6 +7,7 @@
 ### 新增
 
 - 顶层导出宿主最常用的名字：`Head`、`Silo`、`Label`、`Frame`、`tool`、`ToolDefinition`、`Provider`、`ContextOverflow`，以及各种 Delta 和 Message，其余仍从各自的子模块导入
+- S3 介质 `S3Medium`，一批帧是一个对象，靠条件写入 `If-None-Match: *` 保证单写，AWS S3、Ceph RGW、MinIO 都可用，`S3Store` 由宿主传入，依赖是可选的 `tapehead[s3]`
 
 ### 变更
 
