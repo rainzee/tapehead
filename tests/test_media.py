@@ -8,6 +8,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import boto3
+import duckdb
 import pytest
 import pytest_asyncio
 from asyncpg import connect, create_pool
@@ -29,6 +30,7 @@ from tapehead.event import (
     Returned,
     Yielded,
 )
+from tapehead.media.duckdb import DuckdbMedium
 from tapehead.media.fs import FsMedium
 from tapehead.media.mem import MemMedium
 from tapehead.media.pg import PgMedium
@@ -59,6 +61,10 @@ async def main() -> None:
             secret_access_key=os.environ.get("TAPEHEAD_S3_SECRET_KEY", "testing"),
             client_options={"allow_http": True},
         ))
+    elif kind == "duckdb":
+        import duckdb
+        from tapehead.media.duckdb import DuckdbMedium
+        medium = DuckdbMedium(duckdb.connect(where))
     elif kind == "fs":
         from tapehead.media.fs import FsMedium
         medium = FsMedium(Path(where))
@@ -122,7 +128,7 @@ class Storage:
     """交给 CRASH 脚本的参数, 让另一个进程连到同一份存储, 非持久介质没有"""
 
 
-@pytest_asyncio.fixture(params=["mem", "fs", "sqlite", "pg", "s3"])
+@pytest_asyncio.fixture(params=["mem", "fs", "sqlite", "duckdb", "pg", "s3"])
 async def storage(request: pytest.FixtureRequest, tmp_path: Path) -> AsyncIterator[Storage]:
     """每个用例一份空的存储
 
@@ -158,6 +164,18 @@ async def storage(request: pytest.FixtureRequest, tmp_path: Path) -> AsyncIterat
             finally:
                 for medium in media:
                     medium.close()
+        case "duckdb":
+            connections: list[duckdb.DuckDBPyConnection] = []
+
+            async def duck() -> Silo:
+                connections.append(duckdb.connect(tmp_path / "tapes.duckdb"))
+                return Silo(DuckdbMedium(connections[-1]))
+
+            try:
+                yield Storage(duck, ("duckdb", str(tmp_path / "tapes.duckdb"), ""))
+            finally:
+                for connection in connections:
+                    connection.close()
         case "s3":
             endpoint = os.environ.get("TAPEHEAD_S3_ENDPOINT")
             bucket = os.environ.get("TAPEHEAD_S3_BUCKET", "tapehead")
