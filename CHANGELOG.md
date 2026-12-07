@@ -7,6 +7,8 @@
 ### 新增
 
 - 顶层导出宿主最常用的名字：`Head`、`Silo`、`Label`、`Frame`、`tool`、`ToolDefinition`、`Model`、`ContextOverflow`，以及各种 Delta 和 Message，其余仍从各自的子模块导入
+- S3 介质 `S3Medium`，一批帧是一个对象，靠条件写入 `If-None-Match: *` 保证单写，AWS S3、Ceph RGW、MinIO 都可用，`S3Store` 由宿主传入，依赖是可选的 `tapehead[s3]`
+- DuckDB 介质 `DuckdbMedium`，字节原样存成 BLOB，一批帧由一条 INSERT 写入，连接由宿主传入，可以与宿主自己的表共用一个数据库，依赖是可选的 `tapehead[duckdb]`
 - `vllm`：给出 vLLM 上的一个 Model，内网的模型都部署在它上面，随 `tapehead[vllm]` 安装，宿主不必再自己写
 
 ### 变更
