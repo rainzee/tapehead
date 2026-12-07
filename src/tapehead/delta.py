@@ -20,7 +20,7 @@ class ReasoningDelta(Struct, tag="reasoning"):
 class ToolCallDelta(Struct, tag="tool_call"):
     """工具调用增量, chunk 是参数 JSON 的一段, 同一 id 的片段按序拼接
 
-    每一片都必须带 id, 上游只在第一片给出 id 时由 Provider 补全
+    每一片都必须带 id, 上游只在第一片给出 id 时由 Model 补全
     """
 
     id: str
