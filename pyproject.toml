@@ -1,6 +1,6 @@
 [project]
 name = "tapehead"
-version = "0.0.2"
+version = "0.0.3"
 description = "Agent harness built on an append-only tape"
 readme = "README.md"
 authors = [
