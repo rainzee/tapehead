@@ -2,7 +2,7 @@ from tapehead.delta import Delta, ReasoningDelta, TextDelta, ToolCallDelta, Usag
 from tapehead.head import Head
 from tapehead.message import AssistantMessage, Message, SystemMessage, ToolMessage, UserMessage
 from tapehead.model import ContextOverflow, Model
-from tapehead.tape import Frame, Label, Silo
+from tapehead.tape import Frame, Label, Silo, TapeConflict, TapeExists, TapeNotFound
 from tapehead.tool import ToolDefinition, tool
 
 __all__ = [
@@ -17,6 +17,9 @@ __all__ = [
     "ReasoningDelta",
     "Silo",
     "SystemMessage",
+    "TapeConflict",
+    "TapeExists",
+    "TapeNotFound",
     "TextDelta",
     "ToolCallDelta",
     "ToolDefinition",
