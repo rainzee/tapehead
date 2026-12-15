@@ -59,6 +59,9 @@ class FunctionTool:
         description: str | None = None,
         parameters: type[Struct] | None = None,
     ) -> None:
+        if isinstance(func, functools.partial):
+            raise TypeError("tool() 不接受 functools.partial, 宿主的依赖用闭包或绑定方法绑上, 见 docs/host.md")
+
         self.func = func
         self.name = name or func.__name__  # ty: ignore[missing-attribute]
         self.description = description if description is not None else (inspect.getdoc(func) or "")
@@ -114,7 +117,8 @@ def tool(
     """把函数定义成工具
 
     参数
-    - func: 被包装的函数, 同步函数会放到线程里执行, 返回值不是 str 时编码成 JSON 文本
+    - func: 被包装的函数, 每个参数都是给模型填的, 宿主的依赖用闭包或绑定方法绑上, 不接受 functools.partial,
+      同步函数会放到线程里执行, 返回值不是 str 时编码成 JSON 文本
     - name: 工具名, 省略时用函数名, 工具名会录上磁带, 改名等于改历史
     - description: 给模型看的描述, 省略时用函数完整的 docstring, 它会原样成为提示词, 所以要完整描述这个工具
     - parameters: 参数 Struct, 省略时从类型注解推导, 给出时函数接收这个 Struct 的实例
