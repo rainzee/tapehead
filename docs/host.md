@@ -30,6 +30,54 @@ async def model(messages: list[Message], tools: list[ToolDefinition]) -> AsyncIt
 
 工具调用的每一片增量都要带 id。输入超出窗口，而且服务端明确这样报告时，抛出 `ContextOverflow`。
 
+## 工具与宿主的依赖
+
+`tool()` 把函数的每个参数都当成模型要填的。数据库会话、当前用户这类只有宿主才有的东西，不走参数，在构造工具时绑上。
+
+最直接的写法是闭包：一个接收依赖的函数，在里面用 `@tool` 定义工具并返回。
+
+```python
+def segment_tools(session: AsyncSession, user_id: int) -> list[FunctionTool]:
+    @tool
+    async def list_segments(keyword: str) -> str:
+        """列出已保存的客群"""
+        ...
+
+    return [list_segments]
+
+
+async def chat(name: str, prompt: str, session: AsyncSession, user_id: int):
+    head = Head(model, tools=segment_tools(session, user_id), system_prompt=SYSTEM_PROMPT)
+    async for item in head.run(await silo.open(name), prompt):
+        yield item
+```
+
+几个工具共用一份会变的状态时，用一个持有它的对象，它的方法就是工具，写成 `tool(desk.list_segments)`，`self` 不进给模型看的参数。`tool()` 不接受 `functools.partial`。
+
+依赖是每个请求才有的，工具就每个请求构造，Head 也跟着每个请求构造。Head 不持有状态，状态都在 Tape 上，构造一个的开销可以忽略。
+
+工具有两面。定义是给模型看的，随 Configured 落带；实现是宿主的，可以每个请求各绑各的。同一个工具绑定不同的依赖，定义相同，Configured 也就相同，不会多落配置。
+
+反过来，定义不要随请求变化。名字、描述、参数里一旦带上用户名或日期，每一轮都会多落一条 Configured，而且没有任何提示。
+
+Head 不替宿主把依赖传给工具。那会让一个不来自 Tape、也不落带的值穿过 Core。宿主拥有的东西，由宿主交给自己的工具。
+
+## 取消一轮
+
+取消一轮，就是取消正在消费 `run` 的那个任务。
+
+异步的工具会收到取消，在里面停下手上的活。同步的工具停不下来：它跑在线程里，任务结束了，线程照样跑到完。要能停，就把工具写成异步的，收到取消时自己去打断正在做的事。
+
+取消之后，带上停在那一刻已经录下的帧，没有 Yielded。模型生成到一半的内容不落带。下一轮开场时会补写：没有结果的工具调用补一个出错的结果，再补一条 `Yielded(interrupted)`。
+
+想让带上在取消当时就看得出这一轮已经结束，宿主在取消之后自己补这一笔：
+
+```python
+from tapehead.play import mend
+
+await tape.record(*mend(await tape.read()))
+```
+
 ## 同一盘 Tape 上的两个请求
 
 单写保证两轮不会交错，但不替宿主决定谁让谁。
