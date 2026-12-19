@@ -30,6 +30,53 @@ async def model(messages: list[Message], tools: list[ToolDefinition]) -> AsyncIt
 
 工具调用的每一片增量都要带 id。输入超出窗口，而且服务端明确这样报告时，抛出 `ContextOverflow`。
 
+## 结构化输出
+
+一段输入进去，一个校验过的对象出来，用 `once`：
+
+```python
+from pydantic import BaseModel
+
+from tapehead import Head, Invalid, Silo, once
+from tapehead.media.mem import MemMedium
+
+
+class Weather(BaseModel):
+    city: str
+    celsius: float
+
+
+head = Head(vllm(client, "qwen", max_tokens=1024, response_format=Weather), system_prompt="从用户的描述里提取天气")
+
+
+async def weather(text: str) -> Weather:
+    tape = await Silo(MemMedium()).create("weather")
+    try:
+        return await once(head, tape, text, Weather)
+    except Invalid as invalid:
+        log.error("模型输出不合类型", raw=invalid.text, cause=invalid.__cause__)
+        raise
+```
+
+类型出现两次，各管一件事。给 `vllm` 的 `response_format`，让服务端按它的 JSON Schema 约束解码；给 `once` 的，在一轮结束后校验模型最后一次生成的正文。Head 不认识输出类型，两处由宿主保持一致。`response_format` 也可以给一个字典，原样交给请求。
+
+校验是严格的，不做隐式转换，`"21.5"` 不能当 `float`。多余的字段收不收，由类型自己的配置决定。校验不过时抛出 `Invalid`，`text` 是模型的原文，`__cause__` 是 pydantic 的 `ValidationError`；最常见的原因是输出被 `max_tokens` 截断。模型调用本身的失败照旧原样抛出。
+
+Tape 总是要给的，存不存由介质决定。上面每次给一盘内存带，请求结束就丢，不要把 `MemMedium` 放在模块级共用，它会一直攒着。想留下这些调用用来比较模型和提示词，换成真实介质上的带。
+
+还要增量时用 `structured`，它包在 `run` 交出的流外面，帧和增量原样交出，正常结束时在末尾多交出一条 `Structured`：
+
+```python
+async for item in structured(head.run(tape, prompt), Weather):
+    match item:
+        case TextDelta(chunk=chunk):
+            print(chunk, end="")
+        case Structured(value=weather):
+            print(weather.celsius)
+```
+
+带着输出约束的那一步，模型发不出工具调用。要先调工具再给结论，就在同一盘带上用两个 Head：前一个带工具，后一个带约束。
+
 ## 工具与宿主的依赖
 
 `tool()` 把函数的每个参数都当成模型要填的。数据库会话、当前用户这类只有宿主才有的东西，不走参数，在构造工具时绑上。

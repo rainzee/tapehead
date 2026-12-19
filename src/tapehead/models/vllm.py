@@ -3,6 +3,7 @@ from typing import Any, cast
 
 from openai import AsyncOpenAI, BadRequestError, omit
 from openai.types.chat import ChatCompletionMessageParam, ChatCompletionToolParam
+from pydantic import BaseModel
 
 from tapehead.delta import Delta, ReasoningDelta, TextDelta, ToolCallDelta, UsageDelta
 from tapehead.message import AssistantMessage, Message, SystemMessage, ToolMessage, UserMessage
@@ -42,14 +43,24 @@ def to_openai_tool(definition: ToolDefinition) -> ChatCompletionToolParam:
     }
 
 
-def vllm(client: AsyncOpenAI, name: str, **params: Any) -> Model:
+def vllm(
+    client: AsyncOpenAI, name: str, *, response_format: type[BaseModel] | dict[str, Any] | None = None, **params: Any
+) -> Model:
     """vLLM 上的一个模型, 走它的 OpenAI 兼容接口
 
     参数
     - client: OpenAI 客户端, 由宿主提供和关闭
     - name: 模型名
+    - response_format: 输出约束, 给 pydantic 的类型时按它的 JSON Schema 约束输出, 给字典时原样交给请求,
+      带着约束的那一步模型发不出工具调用
     - params: 每次生成都带上的请求参数, 原样交给 chat.completions.create, 如 max_tokens 和 extra_body
     """
+
+    if isinstance(response_format, type):
+        schema = {"name": response_format.__name__, "schema": response_format.model_json_schema()}
+        params["response_format"] = {"type": "json_schema", "json_schema": schema}
+    elif response_format is not None:
+        params["response_format"] = response_format
 
     async def generate(messages: list[Message], tools: list[ToolDefinition]) -> AsyncIterator[Delta]:
         try:

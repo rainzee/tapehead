@@ -1690,6 +1690,7 @@ version = "0.0.3"
 source = { editable = "." }
 dependencies = [
     { name = "msgspec" },
+    { name = "pydantic" },
 ]
 
 [package.optional-dependencies]
@@ -1728,6 +1729,7 @@ requires-dist = [
     { name = "msgspec", specifier = ">=0.23.0" },
     { name = "obstore", marker = "extra == 's3'", specifier = ">=0.12" },
     { name = "openai", marker = "extra == 'vllm'", specifier = ">=2" },
+    { name = "pydantic", specifier = ">=2.12" },
     { name = "pyyaml", marker = "extra == 'skills'", specifier = ">=6.0.3" },
 ]
 provides-extras = ["skills", "pg", "s3", "duckdb", "vllm"]
