@@ -2,7 +2,8 @@ import asyncio
 import os
 import sys
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Iterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from uuid import uuid4
@@ -11,11 +12,13 @@ import boto3
 import duckdb
 import pytest
 import pytest_asyncio
-from asyncpg import connect, create_pool
 from moto.server import ThreadedMotoServer
 from obstore import delete_async
 from obstore import list as list_objects
 from obstore.store import S3Store
+from sqlalchemy import MetaData, make_url
+from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+from sqlalchemy.schema import CreateSchema, DropSchema
 
 from tapehead.delta import Delta, ReasoningDelta, TextDelta, ToolCallDelta, UsageDelta, settle
 from tapehead.event import (
@@ -33,8 +36,8 @@ from tapehead.event import (
 from tapehead.media.duckdb import DuckdbMedium
 from tapehead.media.fs import FsMedium
 from tapehead.media.mem import MemMedium
-from tapehead.media.pg import PgMedium
 from tapehead.media.s3 import S3Medium
+from tapehead.media.sqlalchemy import SqlalchemyMedium
 from tapehead.media.sqlite import SqliteMedium
 from tapehead.message import SystemMessage, ToolMessage, UserMessage
 from tapehead.tape import Frame, Silo, TapeConflict, TapeExists, TapeNotFound
@@ -72,10 +75,13 @@ async def main() -> None:
         from tapehead.media.sqlite import SqliteMedium
         medium = SqliteMedium(Path(where))
     else:
-        from asyncpg import create_pool
-        from tapehead.media.pg import PgMedium
-        medium = PgMedium(await create_pool(where, server_settings={"search_path": schema}))
-        await medium.prepare()
+        from sqlalchemy import MetaData
+        from sqlalchemy.ext.asyncio import create_async_engine
+        from tapehead.media.sqlalchemy import SqlalchemyMedium
+        engine, metadata = create_async_engine(where), MetaData(schema=schema or None)
+        medium = SqlalchemyMedium(engine, metadata)
+        async with engine.begin() as connection:
+            await connection.run_sync(metadata.create_all)
     tape = await Silo(medium).create("chat")
     await tape.record(Prompted(message=UserMessage(content="杭州天气")))
     os._exit(1)
@@ -128,11 +134,33 @@ class Storage:
     """交给 CRASH 脚本的参数, 让另一个进程连到同一份存储, 非持久介质没有"""
 
 
-@pytest_asyncio.fixture(params=["mem", "fs", "sqlite", "duckdb", "pg", "s3"])
+@asynccontextmanager
+async def sqlalchemy_storage(url: str, schema: str | None) -> AsyncGenerator[Storage]:
+    """一个数据库里的存储, 每次连接换一个 engine, 表建在 schema 里, 为空时用默认的"""
+
+    engines: list[AsyncEngine] = []
+
+    async def connect() -> Silo:
+        engine, metadata = create_async_engine(url), MetaData(schema=schema)
+        engines.append(engine)
+        medium = SqlalchemyMedium(engine, metadata)
+        async with engine.begin() as connection:
+            await connection.run_sync(metadata.create_all)
+
+        return Silo(medium)
+
+    try:
+        yield Storage(connect, ("sqlalchemy", url, schema or ""))
+    finally:
+        for engine in engines:
+            await engine.dispose()
+
+
+@pytest_asyncio.fixture(params=["mem", "fs", "sqlite", "duckdb", "sqlalchemy-sqlite", "sqlalchemy-pg", "s3"])
 async def storage(request: pytest.FixtureRequest, tmp_path: Path) -> AsyncIterator[Storage]:
     """每个用例一份空的存储
 
-    pg 需要 TAPEHEAD_PG_DSN 指向一个真实的 PostgreSQL, 每个用例在自己的 schema 里跑, 结束时删掉,
+    sqlalchemy-pg 需要 TAPEHEAD_PG_DSN 指向一个真实的 PostgreSQL, 每个用例在自己的 schema 里跑, 结束时删掉,
     s3 默认连本地的 moto, 设置 TAPEHEAD_S3_ENDPOINT, TAPEHEAD_S3_BUCKET 和两个凭证时连真实的对象存储,
     每个用例在自己的前缀里跑, 结束时删掉
     """
@@ -192,30 +220,27 @@ async def storage(request: pytest.FixtureRequest, tmp_path: Path) -> AsyncIterat
                 store = s3_store(endpoint, bucket, prefix)
                 async for batch in list_objects(store):
                     await delete_async(store, [meta["path"] for meta in batch])
+        case "sqlalchemy-sqlite":
+            url = f"sqlite+aiosqlite:///{(tmp_path / 'tapes.db').as_posix()}"
+            async with sqlalchemy_storage(url, None) as opened:
+                yield opened
         case _:
             dsn = os.environ.get("TAPEHEAD_PG_DSN")
             if dsn is None:
                 pytest.skip("需要 TAPEHEAD_PG_DSN 指向一个真实的 PostgreSQL")
 
+            url = make_url(dsn).set(drivername="postgresql+asyncpg").render_as_string(hide_password=False)
             schema = f"test_{uuid4().hex}"
-            admin = await connect(dsn)
-            await admin.execute(f"CREATE SCHEMA {schema}")
-            pools = []
-
-            async def pg() -> Silo:
-                pools.append(await create_pool(dsn, server_settings={"search_path": schema}))
-                medium = PgMedium(pools[-1])
-                await medium.prepare()
-
-                return Silo(medium)
-
+            admin = create_async_engine(url)
+            async with admin.begin() as connection:
+                await connection.execute(CreateSchema(schema))
             try:
-                yield Storage(pg, ("pg", dsn, schema))
+                async with sqlalchemy_storage(url, schema) as opened:
+                    yield opened
             finally:
-                for pool in pools:
-                    await pool.close()
-                await admin.execute(f"DROP SCHEMA {schema} CASCADE")
-                await admin.close()
+                async with admin.begin() as connection:
+                    await connection.execute(DropSchema(schema, cascade=True))
+                await admin.dispose()
 
 
 def sample_events() -> list[Event]:
