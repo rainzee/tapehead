@@ -14,11 +14,20 @@ CREATE TABLE IF NOT EXISTS tape_frames (
 );
 """
 
+APPEND = """
+INSERT INTO tape_frames
+SELECT name, $2 + ordinality - 1, frame
+FROM tape_labels, unnest($3::json[]) WITH ORDINALITY AS batch(frame, ordinality)
+WHERE name = $1
+FOR KEY SHARE OF tape_labels
+"""
+"""锁住标签行, 同时进行的删除等这一批提交后才删帧, 不会漏掉它"""
+
 
 class PgMedium:
     """PostgreSQL 介质, 每帧一行, 主键是磁带名和位置
 
-    一批帧是一个事务, 提交即落带, 位置已被占用时主键冲突, 整个事务回滚,
+    一批帧由一条 INSERT 写入, 一条语句即一个事务, 提交即落带, 位置已被占用时主键冲突, 一帧不留,
     连接只在存取时从池里借用, 打开着的磁带不占连接
     """
 
@@ -55,8 +64,14 @@ class PgMedium:
         return label.encode(), [row["frame"].encode() for row in rows]
 
     async def append(self, name: str, position: int, frames: Sequence[bytes]) -> None:
-        rows = [(name, position + i, frame.decode()) for i, frame in enumerate(frames)]
         try:
-            await self.pool.executemany("INSERT INTO tape_frames VALUES ($1, $2, $3)", rows)
+            status = await self.pool.execute(APPEND, name, position, [frame.decode() for frame in frames])
         except UniqueViolationError:
             raise TapeConflict(name) from None
+        if status == "INSERT 0 0":
+            raise TapeNotFound(name)
+
+    async def delete(self, name: str) -> None:
+        async with self.pool.acquire() as connection, connection.transaction():
+            await connection.execute("DELETE FROM tape_labels WHERE name = $1", name)
+            await connection.execute("DELETE FROM tape_frames WHERE tape = $1", name)

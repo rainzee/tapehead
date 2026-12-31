@@ -11,7 +11,9 @@ CREATE TABLE IF NOT EXISTS tape_frames (tape VARCHAR, position INTEGER, frame BL
 
 APPEND = """
 INSERT INTO tape_frames
-SELECT $name, $position + ordinality - 1, frame FROM unnest($frames) WITH ORDINALITY AS batch(frame, ordinality)
+SELECT name, $position + ordinality - 1, frame
+FROM tape_labels, unnest($frames) WITH ORDINALITY AS batch(frame, ordinality)
+WHERE name = $name
 """
 
 
@@ -51,6 +53,13 @@ class DuckdbMedium:
 
     async def append(self, name: str, position: int, frames: Sequence[bytes]) -> None:
         try:
-            self.connection.execute(APPEND, {"name": name, "position": position, "frames": frames})
+            result = self.connection.execute(APPEND, {"name": name, "position": position, "frames": frames}).fetchone()
         except ConstraintException:
             raise TapeConflict(name) from None
+        if result == (0,):
+            raise TapeNotFound(name)
+
+    async def delete(self, name: str) -> None:
+        # 不开事务, 宿主的连接可能已经在事务里
+        self.connection.execute("DELETE FROM tape_labels WHERE name = ?", [name])
+        self.connection.execute("DELETE FROM tape_frames WHERE tape = ?", [name])

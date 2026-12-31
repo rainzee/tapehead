@@ -321,6 +321,35 @@ async def test_a_stale_tape_cannot_record(storage: Storage) -> None:
 
 
 @pytest.mark.asyncio
+async def test_a_deleted_tape_is_gone_for_its_writer_too(storage: Storage) -> None:
+    """删掉之后列不出也打不开, 手里还有这盘带的写入方不论录过没有都录不进去, 也不留下帧, 别的带不受影响, 再删一次无事发生
+
+    有没有残留的帧, 靠用同一个名字再建一盘来看, 宿主不该这样重用名字
+    """
+
+    silo = await storage.connect()
+    kept = await silo.create("kept")
+    frames = await kept.record(Prompted(message=UserMessage(content="上海天气")))
+    await silo.create("chat")
+    empty = await (await storage.connect()).open("chat")
+    writer = await (await storage.connect()).open("chat")
+    await writer.record(Prompted(message=UserMessage(content="杭州天气")))
+
+    await silo.delete("chat")
+    assert await silo.list() == [kept.label]
+    with pytest.raises(TapeNotFound):
+        await silo.open("chat")
+    for tape in (empty, writer):
+        with pytest.raises(TapeNotFound):
+            await tape.record(Yielded(reason="completed"))
+    await silo.delete("chat")
+
+    await silo.create("chat")
+    assert await (await silo.open("chat")).read() == []
+    assert await (await silo.open("kept")).read() == frames
+
+
+@pytest.mark.asyncio
 async def test_recorded_frames_survive_a_crash(storage: Storage) -> None:
     """一个进程录下一帧后什么都没来得及做就崩溃, 另一个进程打开时这一帧还在, 接着录位置连续"""
 
@@ -354,7 +383,7 @@ async def test_s3_a_resent_batch_lands_once(moto: str) -> None:
 
 @pytest.mark.asyncio
 async def test_s3_nested_names_stay_apart(moto: str) -> None:
-    """名字是另一盘带名字加斜杠前缀时, 两盘带的帧互不混入, 都能列出"""
+    """名字是另一盘带名字加斜杠前缀时, 两盘带的帧互不混入, 都能列出, 删掉外层不碰里层"""
 
     silo = Silo(S3Medium(s3_store(moto, "tapehead", f"test-{uuid4().hex}")))
     outer = await silo.create("team")
@@ -364,4 +393,7 @@ async def test_s3_nested_names_stay_apart(moto: str) -> None:
 
     assert sorted(label.name for label in await silo.list()) == ["team", "team/alice"]
     assert len(await (await silo.open("team")).read()) == 1
+    assert len(await (await silo.open("team/alice")).read()) == 2
+
+    await silo.delete("team")
     assert len(await (await silo.open("team/alice")).read()) == 2

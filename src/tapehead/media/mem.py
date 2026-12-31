@@ -24,7 +24,12 @@ class MemMedium:
         return self.tapes[name]
 
     async def append(self, name: str, position: int, frames: Sequence[bytes]) -> None:
+        if name not in self.tapes:
+            raise TapeNotFound(name)
         stored = self.tapes[name][1]
         if position != len(stored):
             raise TapeConflict(name)
         stored.extend(frames)
+
+    async def delete(self, name: str) -> None:
+        self.tapes.pop(name, None)

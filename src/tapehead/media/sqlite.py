@@ -57,9 +57,16 @@ class SqliteMedium:
         return row[0].encode(), [frame.encode() for (frame,) in rows]
 
     async def append(self, name: str, position: int, frames: Sequence[bytes]) -> None:
-        rows = [(name, position + i, frame.decode()) for i, frame in enumerate(frames)]
+        rows = [(position + i, frame.decode(), name) for i, frame in enumerate(frames)]
         try:
             with self.connection:
-                self.connection.executemany("INSERT INTO frames VALUES (?, ?, ?)", rows)
+                cursor = self.connection.executemany("INSERT INTO frames SELECT name, ?, ? FROM labels WHERE name = ?", rows)
         except IntegrityError:
             raise TapeConflict(name) from None
+        if cursor.rowcount == 0:
+            raise TapeNotFound(name)
+
+    async def delete(self, name: str) -> None:
+        with self.connection:
+            self.connection.execute("DELETE FROM labels WHERE name = ?", (name,))
+            self.connection.execute("DELETE FROM frames WHERE tape = ?", (name,))
