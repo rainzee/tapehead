@@ -12,7 +12,7 @@ class FsMedium:
     最后一行没有换行说明这一帧没有写完, 读带时截掉
 
     另有写入方是靠帧数和文件长度对不上发现的, 同一进程内是准确的, 不同进程之间检查和写入不是原子的,
-    两个进程恰好同时录入时发现不了, 需要多个进程写同一批带时换用数据库介质
+    两个进程恰好同时录入, 或一个录入一个删除时发现不了, 需要多个进程写同一批带时换用数据库介质
     """
 
     def __init__(self, directory: Path) -> None:
@@ -56,6 +56,9 @@ class FsMedium:
         return label, frames
 
     async def append(self, name: str, position: int, frames: Sequence[bytes]) -> None:
+        if not (self.directory / f"{name}.label.json").exists():
+            raise TapeNotFound(name)
+
         path = self.directory / f"{name}.jsonl"
         count, size = self.tails[name]
         if position != count or (path.stat().st_size if path.exists() else 0) != size:
@@ -67,3 +70,7 @@ class FsMedium:
             file.flush()
             os.fsync(file.fileno())
         self.tails[name] = (count + len(frames), size + len(data))
+
+    async def delete(self, name: str) -> None:
+        (self.directory / f"{name}.label.json").unlink(missing_ok=True)
+        (self.directory / f"{name}.jsonl").unlink(missing_ok=True)

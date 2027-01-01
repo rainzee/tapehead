@@ -53,6 +53,7 @@ class Medium(Protocol):
         """把一批帧接在这盘带的末尾, 返回时已落带, 这一批要么全部落带要么一帧不留
 
         position 上已经有帧, 说明这盘带另有写入方, 抛出 TapeConflict, 一帧不留
+        标签不在, 说明这盘带已被删掉, 抛出 TapeNotFound, 一帧不留
 
         参数
         - name: 磁带名
@@ -61,11 +62,22 @@ class Medium(Protocol):
         """
         ...
 
+    async def delete(self, name: str) -> None:
+        """删掉一盘带的标签和全部帧, 标签不在时也要清掉残留的帧, 这样中途失败后再删一次就能删完
+
+        同时进行的 append 要么连同这盘带一起被删掉, 要么抛出 TapeNotFound, 不能留下没有标签的帧
+
+        参数
+        - name: 磁带名
+        """
+        ...
+
 
 class Tape:
     """磁带, 从 Silo 取得
 
-    同一盘带同一时刻只有一个写入方, 另一个写入方录入之后, 这盘带再录入会抛出 TapeConflict
+    同一盘带同一时刻只有一个写入方, 另一个写入方录入之后, 这盘带再录入会抛出 TapeConflict,
+    被删掉之后再录入会抛出 TapeNotFound
     """
 
     def __init__(self, label: Label, medium: Medium, frames: list[Frame]) -> None:
@@ -142,6 +154,15 @@ class Silo:
         labels = [decode(label, type=Label) for label in await self.medium.labels()]
 
         return sorted(labels, key=lambda label: label.name)
+
+    async def delete(self, name: str) -> None:
+        """删掉一盘带, 没有这盘带时什么也不做, 中途失败时再删一次即可
+
+        参数
+        - name: 磁带名, 删掉之后不要再用来建带, 否则还拿着旧带的一方可能录进新带
+        """
+
+        await self.medium.delete(name)
 
 
 class TapeExists(Exception):

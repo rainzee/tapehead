@@ -11,7 +11,9 @@ CREATE TABLE IF NOT EXISTS tape_frames (tape VARCHAR, position INTEGER, frame BL
 
 APPEND = """
 INSERT INTO tape_frames
-SELECT $name, $position + ordinality - 1, frame FROM unnest($frames) WITH ORDINALITY AS batch(frame, ordinality)
+SELECT name, $position + ordinality - 1, frame
+FROM tape_labels, unnest($frames) WITH ORDINALITY AS batch(frame, ordinality)
+WHERE name = $name
 """
 
 
@@ -19,7 +21,7 @@ class DuckdbMedium:
     """DuckDB 介质, 每帧一行, 主键是磁带名和位置, 字节原样存成 BLOB
 
     一批帧由一条 INSERT 写入, 一条语句即一个事务, 提交即落带, 位置已被占用时主键冲突, 一帧不留,
-    数据库文件同一时刻只能被一个进程打开, 多个进程写同一批带时换用 PostgreSQL 介质
+    数据库文件同一时刻只能被一个进程打开, 多个进程写同一批带时换用 SqlalchemyMedium
     """
 
     def __init__(self, connection: DuckDBPyConnection) -> None:
@@ -51,6 +53,13 @@ class DuckdbMedium:
 
     async def append(self, name: str, position: int, frames: Sequence[bytes]) -> None:
         try:
-            self.connection.execute(APPEND, {"name": name, "position": position, "frames": frames})
+            result = self.connection.execute(APPEND, {"name": name, "position": position, "frames": frames}).fetchone()
         except ConstraintException:
             raise TapeConflict(name) from None
+        if result == (0,):
+            raise TapeNotFound(name)
+
+    async def delete(self, name: str) -> None:
+        # 不开事务, 宿主的连接可能已经在事务里
+        self.connection.execute("DELETE FROM tape_labels WHERE name = ?", [name])
+        self.connection.execute("DELETE FROM tape_frames WHERE tape = ?", [name])

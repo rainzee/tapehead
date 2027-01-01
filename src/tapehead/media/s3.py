@@ -1,7 +1,7 @@
 import asyncio
 from collections.abc import Sequence
 
-from obstore import get_async, list_with_delimiter_async, put_async
+from obstore import delete_async, get_async, list_with_delimiter_async, put_async
 from obstore import list as list_objects
 from obstore.exceptions import AlreadyExistsError
 from obstore.store import S3Store
@@ -16,6 +16,9 @@ class S3Medium:
     跨进程的单写也由服务端保证, 要求对象存储支持条件写入, AWS S3, Ceph RGW, MinIO 都支持
 
     冲突时一帧不写, 带下不会有链外的对象, 读带时按列出的字典序读出全部对象, 就是位置顺序
+
+    删除先删标签再列出帧, 录入先写帧再读标签, 标签还在, 这一批就一定会被之后的删除列到, 不在就由录入方自己删掉,
+    录入方恰好在两步之间崩溃会留下没有标签的帧, 再删一次可以清掉
     """
 
     def __init__(self, store: S3Store) -> None:
@@ -35,17 +38,17 @@ class S3Medium:
 
     async def labels(self) -> list[bytes]:
         paths = [meta["path"] async for batch in list_objects(self.store, "labels/") for meta in batch]
-        return await asyncio.gather(*(self._read(path) for path in paths))
+        labels = await asyncio.gather(*(self._read(path) for path in paths))
+        return [label for label in labels if label is not None]
 
     async def load(self, name: str) -> tuple[bytes, list[bytes]]:
-        try:
-            label = await self._read(f"labels/{name}.json")
-        except FileNotFoundError:
-            raise TapeNotFound(name) from None
-
         listed = await list_with_delimiter_async(self.store, f"frames/{name}/")
         batches = await asyncio.gather(*(self._read(meta["path"]) for meta in listed["objects"]))
-        frames = [frame for data in batches for frame in data.split(b"\n")]
+        # 标签最后读, 它还在, 说明读帧时删除没有开始, 读到的帧没有缺口
+        label = await self._read(f"labels/{name}.json")
+        if label is None:
+            raise TapeNotFound(name)
+        frames = [frame for data in batches if data is not None for frame in data.split(b"\n")]
 
         return label, frames
 
@@ -60,8 +63,21 @@ class S3Medium:
             if await self._read(path) != data:
                 raise TapeConflict(name) from None
 
-    async def _read(self, path: str) -> bytes:
-        """读出 store 内一个对象的全部字节, 不存在时抛出 FileNotFoundError"""
+        if await self._read(f"labels/{name}.json") is None:
+            await delete_async(self.store, path)
+            raise TapeNotFound(name)
 
-        result = await get_async(self.store, path)
+    async def delete(self, name: str) -> None:
+        await delete_async(self.store, f"labels/{name}.json")
+        # 只列这一层, 名字以它加斜杠开头的是别的带
+        listed = await list_with_delimiter_async(self.store, f"frames/{name}/")
+        await delete_async(self.store, [meta["path"] for meta in listed["objects"]])
+
+    async def _read(self, path: str) -> bytes | None:
+        """读出 store 内一个对象的全部字节, 不存在时返回 None"""
+
+        try:
+            result = await get_async(self.store, path)
+        except FileNotFoundError:
+            return None
         return bytes(await result.bytes_async())

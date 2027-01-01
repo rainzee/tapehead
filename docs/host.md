@@ -77,27 +77,47 @@ async for item in structured(head.run(tape, prompt), Weather):
 
 带着输出约束的那一步，模型发不出工具调用。要先调工具再给结论，就在同一盘带上用两个 Head：前一个带工具，后一个带约束。
 
+## 磁带存进自己的数据库
+
+宿主已经用 SQLAlchemy 管着业务表时，把 engine 和 `MetaData` 交给 `SqlalchemyMedium`，随 `tapehead[sqlalchemy]` 安装，驱动用宿主自己的：
+
+```python
+from tapehead import Silo
+from tapehead.media.sqlalchemy import SqlalchemyMedium
+
+silo = Silo(SqlalchemyMedium(engine, Base.metadata))
+```
+
+支持 PostgreSQL 和 SQLite。没有要打开和关闭的东西，可以和 engine 一样放在模块级。
+
+磁带的两张表在这一行登记进 `MetaData`，跟着 `create_all` 或 Alembic 建出来。Alembic 的 `env.py` 要导入这一行所在的模块，否则表已经在库里而 `MetaData` 里没有，自动生成的迁移会把它们删掉。
+
+磁带和业务共用一个连接池。每次录入都要借一条连接，一轮里如果还有会话占着连接不放，并发一高，所有请求都占着一条等第二条，直到超时。所以不要让会话的事务跨过整轮，用完就结束。做不到时，给介质单独一个 engine。
+
 ## 工具与宿主的依赖
 
-`tool()` 把函数的每个参数都当成模型要填的。数据库会话、当前用户这类只有宿主才有的东西，不走参数，在构造工具时绑上。
+`tool()` 把函数的每个参数都当成模型要填的。数据库、当前用户这类只有宿主才有的东西，不走参数，在构造工具时绑上。
 
 最直接的写法是闭包：一个接收依赖的函数，在里面用 `@tool` 定义工具并返回。
 
 ```python
-def segment_tools(session: AsyncSession, user_id: int) -> list[FunctionTool]:
+def segment_tools(sessions: async_sessionmaker[AsyncSession], user_id: int) -> list[FunctionTool]:
     @tool
     async def list_segments(keyword: str) -> str:
         """列出已保存的客群"""
-        ...
+        async with sessions() as session:
+            ...
 
     return [list_segments]
 
 
-async def chat(name: str, prompt: str, session: AsyncSession, user_id: int):
-    head = Head(model, tools=segment_tools(session, user_id), system_prompt=SYSTEM_PROMPT)
+async def chat(name: str, prompt: str, sessions: async_sessionmaker[AsyncSession], user_id: int):
+    head = Head(model, tools=segment_tools(sessions, user_id), system_prompt=SYSTEM_PROMPT)
     async for item in head.run(await silo.open(name), prompt):
         yield item
 ```
+
+绑的是会话工厂而不是会话，每次调用自己开关一个，连接不会被占到一轮结束。
 
 几个工具共用一份会变的状态时，用一个持有它的对象，它的方法就是工具，写成 `tool(desk.list_segments)`，`self` 不进给模型看的参数。`tool()` 不接受 `functools.partial`。
 
@@ -136,6 +156,21 @@ await tape.record(*mend(await tape.read()))
 Tape 只记事实，分不清没结束的一轮是还在运行，还是进程已经崩溃。崩溃之后必须有人能接着录，所以后来者总能接管。
 
 想让后来者被拒绝，需要知道谁还活着，那是状态，由宿主持有：一轮期间拿着一把以 Tape 名为键的锁，拿不到就拒绝。拿锁在发出响应之前，拒绝可以是一个正常的状态码，重复提交也在这里拦下。用数据库的会话级锁，进程崩溃时锁随连接释放，正好分清了上面那两种情况。
+
+## 删除一段对话
+
+先删 Tape，再删宿主自己表里指向它的那一行：
+
+```python
+await silo.delete(name)
+await session.delete(conversation)
+```
+
+任何一步失败，整个重来即可，删一盘已经不在的 Tape 不会报错。反过来先删自己的行，中途失败时就没有人知道还有一盘 Tape 要删。
+
+正在运行的一轮会在下一次录入时得到 `TapeNotFound`，流就此中断。在那之前，模型的增量还会继续流出，工具也可能正在执行。想立刻停下，先取消那一轮，再删。
+
+删除只到介质为止。数据库的备份、对象存储的历史版本里仍然可能有这盘 Tape，由宿主处理。
 
 ## 把 Frame 推给前端
 
