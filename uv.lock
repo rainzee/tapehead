@@ -1823,12 +1823,14 @@ version = "0.0.3"
 source = { editable = "." }
 dependencies = [
     { name = "msgspec" },
-    { name = "pydantic" },
 ]
 
 [package.optional-dependencies]
 duckdb = [
     { name = "duckdb" },
+]
+pydantic = [
+    { name = "pydantic" },
 ]
 s3 = [
     { name = "obstore" },
@@ -1841,6 +1843,7 @@ sqlalchemy = [
 ]
 vllm = [
     { name = "openai" },
+    { name = "pydantic" },
 ]
 
 [package.dev-dependencies]
@@ -1851,6 +1854,7 @@ dev = [
     { name = "moto", extra = ["server"] },
     { name = "obstore" },
     { name = "openai" },
+    { name = "pydantic" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
     { name = "pyyaml" },
@@ -1863,11 +1867,12 @@ requires-dist = [
     { name = "msgspec", specifier = ">=0.23.0" },
     { name = "obstore", marker = "extra == 's3'", specifier = ">=0.12" },
     { name = "openai", marker = "extra == 'vllm'", specifier = ">=2" },
-    { name = "pydantic", specifier = ">=2.12" },
+    { name = "pydantic", marker = "extra == 'pydantic'", specifier = ">=2.12" },
+    { name = "pydantic", marker = "extra == 'vllm'", specifier = ">=2.12" },
     { name = "pyyaml", marker = "extra == 'skills'", specifier = ">=6.0.3" },
     { name = "sqlalchemy", extras = ["asyncio"], marker = "extra == 'sqlalchemy'", specifier = ">=2.0.31" },
 ]
-provides-extras = ["skills", "sqlalchemy", "s3", "duckdb", "vllm"]
+provides-extras = ["skills", "sqlalchemy", "s3", "duckdb", "pydantic", "vllm"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -1877,6 +1882,7 @@ dev = [
     { name = "moto", extras = ["server"], specifier = ">=5.2" },
     { name = "obstore", specifier = ">=0.12" },
     { name = "openai", specifier = ">=2" },
+    { name = "pydantic", specifier = ">=2.12" },
     { name = "pytest", specifier = ">=9.1.1" },
     { name = "pytest-asyncio", specifier = ">=1.4.0" },
     { name = "pyyaml", specifier = ">=6.0.3" },

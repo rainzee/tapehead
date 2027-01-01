@@ -32,13 +32,14 @@ async def model(messages: list[Message], tools: list[ToolDefinition]) -> AsyncIt
 
 ## 结构化输出
 
-一段输入进去，一个校验过的对象出来，用 `once`：
+一段输入进去，一个校验过的对象出来，用 `once`，随 `tapehead[pydantic]` 安装：
 
 ```python
 from pydantic import BaseModel
 
-from tapehead import Head, Invalid, Silo, once
+from tapehead import Head, Silo
 from tapehead.media.mem import MemMedium
+from tapehead.structured import Invalid, once
 
 
 class Weather(BaseModel):

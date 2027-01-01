@@ -8,20 +8,17 @@ from tapehead import (
     Delta,
     Frame,
     Head,
-    Invalid,
     Message,
     Model,
     Silo,
-    Structured,
     TextDelta,
     ToolCallDelta,
-    once,
-    structured,
     tool,
 )
 from tapehead.event import Yielded
 from tapehead.media.mem import MemMedium
 from tapehead.models.vllm import vllm
+from tapehead.structured import Invalid, Structured, once, structured
 from tapehead.tape import Tape
 from tapehead.tool import ToolDefinition
 
