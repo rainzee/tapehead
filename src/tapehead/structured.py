@@ -15,7 +15,7 @@ class Structured[T: BaseModel](BaseModel):
     value: T
 
 
-class Invalid(Exception):
+class InvalidOutput(Exception):
     """一轮没有给出合乎类型的输出, 校验不过时 __cause__ 是 pydantic 的 ValidationError"""
 
     def __init__(self, text: str) -> None:
@@ -33,7 +33,7 @@ async def structured[T: BaseModel](
 ) -> AsyncIterator[StreamItem | Structured[T]]:
     """包在 Head.run 交出的流外面, 一轮正常结束时在末尾多交出一条 Structured
 
-    帧和增量原样交出, 校验是严格的, 不做隐式转换, 校验不过时抛出 Invalid, 这时 Yielded 已经落带,
+    帧和增量原样交出, 校验是严格的, 不做隐式转换, 校验不过时抛出 InvalidOutput, 这时 Yielded 已经落带,
     一轮没有正常结束时不交出 Structured, 也不抛出
 
     参数
@@ -51,14 +51,14 @@ async def structured[T: BaseModel](
                 try:
                     value = output.model_validate_json(text, strict=True)
                 except ValidationError as error:
-                    raise Invalid(text) from error
+                    raise InvalidOutput(text) from error
                 yield Structured(value=value)
 
 
 async def once[T: BaseModel](head: Head, tape: Tape, prompt: str, output: type[T]) -> T:
     """在磁带上跑一轮, 返回按类型校验过的输出
 
-    校验不过, 或者这一轮没有正常结束时抛出 Invalid, 模型调用本身的失败原样抛出,
+    校验不过, 或者这一轮没有正常结束时抛出 InvalidOutput, 模型调用本身的失败原样抛出,
     不想保存这一轮时给一盘内存介质上的带
 
     参数
@@ -78,6 +78,6 @@ async def once[T: BaseModel](head: Head, tape: Tape, prompt: str, output: type[T
                 text = message.content
 
     if value is None:
-        raise Invalid(text)
+        raise InvalidOutput(text)
 
     return value

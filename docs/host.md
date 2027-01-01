@@ -39,7 +39,7 @@ from pydantic import BaseModel
 
 from tapehead import Head, Silo
 from tapehead.media.mem import MemMedium
-from tapehead.structured import Invalid, once
+from tapehead.structured import InvalidOutput, once
 
 
 class Weather(BaseModel):
@@ -54,14 +54,14 @@ async def weather(text: str) -> Weather:
     tape = await Silo(MemMedium()).create("weather")
     try:
         return await once(head, tape, text, Weather)
-    except Invalid as invalid:
+    except InvalidOutput as invalid:
         log.error("模型输出不合类型", raw=invalid.text, cause=invalid.__cause__)
         raise
 ```
 
 类型出现两次，各管一件事。给 `vllm` 的 `response_format`，让服务端按它的 JSON Schema 约束解码；给 `once` 的，在一轮结束后校验模型最后一次生成的正文。Head 不认识输出类型，两处由宿主保持一致。`response_format` 也可以给一个字典，原样交给请求。
 
-校验是严格的，不做隐式转换，`"21.5"` 不能当 `float`。多余的字段收不收，由类型自己的配置决定。校验不过时抛出 `Invalid`，`text` 是模型的原文，`__cause__` 是 pydantic 的 `ValidationError`；最常见的原因是输出被 `max_tokens` 截断。模型调用本身的失败照旧原样抛出。
+校验是严格的，不做隐式转换，`"21.5"` 不能当 `float`。多余的字段收不收，由类型自己的配置决定。校验不过时抛出 `InvalidOutput`，`text` 是模型的原文，`__cause__` 是 pydantic 的 `ValidationError`；最常见的原因是输出被 `max_tokens` 截断。模型调用本身的失败照旧原样抛出。
 
 Tape 总是要给的，存不存由介质决定。上面每次给一盘内存带，请求结束就丢，不要把 `MemMedium` 放在模块级共用，它会一直攒着。想留下这些调用用来比较模型和提示词，换成真实介质上的带。
 

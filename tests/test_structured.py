@@ -18,7 +18,7 @@ from tapehead import (
 from tapehead.event import Yielded
 from tapehead.media.mem import MemMedium
 from tapehead.models.vllm import vllm
-from tapehead.structured import Invalid, Structured, once, structured
+from tapehead.structured import InvalidOutput, Structured, once, structured
 from tapehead.tape import Tape
 from tapehead.tool import ToolDefinition
 
@@ -81,7 +81,7 @@ async def test_output_that_does_not_fit_raises_with_the_raw_text(text: str) -> N
     """不做隐式转换, 字符串不能当数字, 缺字段, 被截断, 不是 JSON 都算不合类型, 原文留在异常上, 带是完整的"""
 
     tape = await blank()
-    with pytest.raises(Invalid) as raised:
+    with pytest.raises(InvalidOutput) as raised:
         await once(Head(saying(text)), tape, "上海天气", Weather)
 
     assert raised.value.text == text
@@ -106,14 +106,14 @@ async def test_a_turn_that_does_not_complete_has_no_output() -> None:
     items = [item async for item in structured(head.run(await blank(), "上海天气"), Weather)]
 
     assert not any(isinstance(item, Structured) for item in items)
-    with pytest.raises(Invalid) as raised:
+    with pytest.raises(InvalidOutput) as raised:
         await once(head, await blank(), "上海天气", Weather)
     assert raised.value.__cause__ is None
 
 
 @pytest.mark.asyncio
 async def test_a_failing_model_raises_its_own_error() -> None:
-    """模型调用本身的失败原样抛出, 不包成 Invalid"""
+    """模型调用本身的失败原样抛出, 不包成 InvalidOutput"""
 
     async def failing(messages: list[Message], tools: list[ToolDefinition]) -> AsyncIterator[Delta]:
         raise ConnectionError("上游断开")
