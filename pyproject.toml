@@ -42,7 +42,7 @@ s3 = [
 duckdb = [
     "duckdb>=1.4",
 ]
-pydantic = [
+schema = [
     "pydantic>=2.12",
 ]
 vllm = [

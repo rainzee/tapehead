@@ -1829,11 +1829,11 @@ dependencies = [
 duckdb = [
     { name = "duckdb" },
 ]
-pydantic = [
-    { name = "pydantic" },
-]
 s3 = [
     { name = "obstore" },
+]
+schema = [
+    { name = "pydantic" },
 ]
 skills = [
     { name = "pyyaml" },
@@ -1867,12 +1867,12 @@ requires-dist = [
     { name = "msgspec", specifier = ">=0.23.0" },
     { name = "obstore", marker = "extra == 's3'", specifier = ">=0.12" },
     { name = "openai", marker = "extra == 'vllm'", specifier = ">=2" },
-    { name = "pydantic", marker = "extra == 'pydantic'", specifier = ">=2.12" },
+    { name = "pydantic", marker = "extra == 'schema'", specifier = ">=2.12" },
     { name = "pydantic", marker = "extra == 'vllm'", specifier = ">=2.12" },
     { name = "pyyaml", marker = "extra == 'skills'", specifier = ">=6.0.3" },
     { name = "sqlalchemy", extras = ["asyncio"], marker = "extra == 'sqlalchemy'", specifier = ">=2.0.31" },
 ]
-provides-extras = ["skills", "sqlalchemy", "s3", "duckdb", "pydantic", "vllm"]
+provides-extras = ["skills", "sqlalchemy", "s3", "duckdb", "schema", "vllm"]
 
 [package.metadata.requires-dev]
 dev = [

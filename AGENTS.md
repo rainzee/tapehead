@@ -2,3 +2,4 @@
 - 新东西能否进入 Core, 按 core.md 末尾的两个问题判断, 拿不准时留给业务 harness
 - `media/`, `models/`, `skill.py` 是填 Core 所约定形状的实现, 不是 Core, Head 和 Tape 不认识它们
 - `structured.py` 包在 `Head.run` 交出的流外面, 只读已经交出的帧, 也不是 Core
+- `schema.py` 让 pydantic 认得 Frame 和 Delta, 也不是 Core, 只因为宿主才成立的需求都这样放在 Core 外面
