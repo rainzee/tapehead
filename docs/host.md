@@ -177,4 +177,25 @@ await session.delete(conversation)
 
 Frame 和 Delta 可以原样编码后推给前端，回显历史时直接返回读出的 Frame。前端看到的就是事实本身，中间没有转换。
 
+它们是 msgspec 的 Struct，FastAPI 不认得。在接口上用 `FrameSchema` 和 `DeltaSchema` 标注，随 `tapehead[schema]` 安装，返回的仍是原来的 Frame 和 Delta：
+
+```python
+from fastapi.sse import EventSourceResponse
+
+from tapehead.schema import DeltaSchema, FrameSchema
+
+
+@app.get("/tapes/{name}/frames")
+async def read_frames(name: str) -> list[FrameSchema]:
+    return await (await silo.open(name)).read()
+
+
+@app.post("/tapes/{name}/turns", response_class=EventSourceResponse)
+async def create_turn(name: str, prompt: str) -> AsyncIterator[FrameSchema | DeltaSchema]:
+    async for item in head.run(await silo.open(name), prompt):
+        yield item
+```
+
+两个接口的类型因此都在 OpenAPI 里，前端可以从它生成，词汇变了，类型检查就会报错。流里 Frame 和 Delta 混在一起，有 `event` 的是 Frame。openapi-typescript 7 还不认 SSE 的内容类型，流的那一项要前端自己写成 `Frame | Delta`，两个类型都已经生成好了。
+
 代价是前端跟着 TapeHead 的词汇走。1.0.0 之前词汇会变，变的时候前端一起变。不愿意承担，就在宿主里包一层自己的事件格式。
