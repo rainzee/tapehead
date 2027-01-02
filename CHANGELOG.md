@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.0.4] - 2027-01-02
+
+Tape 可以整盘删掉，可以直接存进宿主已有的 SQLAlchemy 数据库，模型的输出可以校验成宿主的类型，对话的接口也能进 OpenAPI。用 `PgMedium` 的、自己写介质的、把 `functools.partial` 交给 `tool()` 的宿主需要改动才能升级，其余不受影响。磁带的格式不变，0.0.3 录下的 Tape 可以直接读，PostgreSQL 里的要先改列类型，见「移除」。
+
+### 新增
+
+- `silo.delete(name)`：删掉整盘 Tape，删一盘不存在的不报错，中途失败时再删一次即可。正在这盘带上运行的一轮会在下一次录入时得到 `TapeNotFound`
+- SQLAlchemy 介质 `SqlalchemyMedium`，支持 PostgreSQL 和 SQLite，直接用宿主的 engine，两张表登记进宿主的 `MetaData`，随 `create_all` 或 Alembic 建出，依赖是可选的 `tapehead[sqlalchemy]`
+- 结构化输出 `tapehead.structured`：`once` 跑一轮，返回按宿主的类型校验过的对象，`structured` 在保留增量的同时在末尾多交出一条 `Structured`，不合类型时抛出 `InvalidOutput`，不需要额外的依赖
+- `vllm` 的 `response_format` 可以直接给 pydantic 的类型，给字典时照旧原样交给请求
+- `FrameSchema` 和 `DeltaSchema`：在 FastAPI 的接口上标注 Frame 和 Delta，前端的类型可以从 OpenAPI 生成，在 `tapehead.schema`，依赖是可选的 `tapehead[schema]`
+- 顶层导出 `TapeExists`、`TapeNotFound`、`TapeConflict`
+
+### 变更
+
+- `Medium` 多了 `delete`，`append` 在标签不存在时要抛出 `TapeNotFound`，一帧不留。自己写介质的宿主需要补上这两处
+- `tool()` 拒绝 `functools.partial`，抛出 `TypeError`。它绑上的关键字参数仍会出现在给模型看的参数里，模型可以改写宿主绑的值，改用闭包或绑定方法
+
+### 修复
+
+- 每个请求都构造工具的宿主，内存会缓慢增长，每次 `tool()` 约 200 字节。原因在 msgspec，最低版本提高到已经修复的 0.23.0
+
+### 移除
+
+- `PgMedium` 和 `tapehead[pg]`，改用 `SqlalchemyMedium`：`Silo(PgMedium(pool))` 改为 `Silo(SqlalchemyMedium(engine, Base.metadata))`，驱动由宿主自己安装。表名不变，内容列从 `json` 变成 `text`，已有的表要先执行下面两句，否则读不出来，录下的内容不会变：
+
+  ```sql
+  ALTER TABLE tape_labels ALTER COLUMN label TYPE text;
+  ALTER TABLE tape_frames ALTER COLUMN frame TYPE text;
+  ```
+
 ## [0.0.3] - 2026-12-07
 
 来自第一个宿主的接入反馈，宿主不必再自己写 Provider，并多了两种介质。宿主需要改动才能升级，磁带的格式不变，0.0.2 录下的 Tape 可以直接读。
